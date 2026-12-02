@@ -273,15 +273,20 @@ weeks:
       - "Show a conditional effect in a figure: expected and predicted values, and a marginal-effects plot."
   - week: 11
     topic: "Modelling binary outcomes: logit and probit"
-    steps: [3, 7]
+    steps: [3, 4, 6, 7]
     content: |
-      Outcomes that are yes or no. Nothing about the engine changes here: we are only swapping
-      the likelihood, and then doing the work of getting back to a scale a reader can use.
+      Outcomes that are yes or no. A straight line through 0/1 data runs past 0 and 1, so we
+      keep the linear predictor and add one line to the model card: a link function, logit or
+      probit. Priors now live on the log-odds scale, where wide is not vague, and an interactive
+      dashboard shows why the prior predictive check is the way to test them. We judge yes-or-no
+      predictions with a confusion matrix and the ROC curve, then run the workflow on turnout
+      and report the results as probabilities.
     goals:
-      - "Explain why linear models are structurally wrong for binary outcomes, and how a Bernoulli likelihood plus a link function resolves it."
-      - "Fit and interpret a Bayesian logistic regression in `brms`, including priors on the logit scale and predicted probability ribbons."
-      - "Say how the probit link differs from the logit, and when the choice matters."
-      - "Assess model quality with posterior predictive checks, a confusion matrix, ROC and AUC, and compare models with LOO."
+      - "Explain why a straight line fails for a yes-or-no outcome, and how a link function fixes it with one new line on the model card."
+      - "Move between probabilities, odds and log-odds, and read a logit or probit coefficient, including as an odds ratio."
+      - "Choose priors on the log-odds scale and check them with a prior predictive check."
+      - "Judge yes-or-no predictions with a confusion matrix, sensitivity and specificity, and the ROC curve and AUC."
+      - "Report a binary model on the probability scale: expected probabilities, predicted outcomes and marginal effects."
   - week: 12
     topic: "Beyond the course: applying what you have learned"
     steps: [1, 2, 3, 4, 5, 6, 7, 8]

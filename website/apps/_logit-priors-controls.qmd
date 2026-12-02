@@ -1,0 +1,41 @@
+<!--
+Inputs of the log-odds prior dashboard, read by _logit-priors-engine.qmd.
+Included by apps/logit-priors.qmd and slides/week11.qmd.
+Every input cell references `priorReset`, so a click on the reset button rebuilds them all at their defaults.
+-->
+
+```{ojs}
+//| label: logit-prior-inputs
+//| echo: false
+viewof priorReset = Inputs.button("Reset to defaults")
+
+priorPresets = ({
+  "Wide: N(0, 10)": { m: 0, s: 10 },
+  "Weakly informative: N(0, 1.5)": { m: 0, s: 1.5 },
+  "Tight: N(0, 0.5)": { m: 0, s: 0.5 }
+})
+
+viewof priorPreset = (priorReset, Inputs.select(Object.keys(priorPresets), {
+  label: "Prior preset",
+  value: "Wide: N(0, 10)"
+}))
+
+// Rebuilt whenever the preset changes, so a preset resets both sliders.
+viewof priorMean = (priorReset, Inputs.range([-4, 4], {
+  label: "Prior mean",
+  value: priorPresets[priorPreset].m,
+  step: 0.1
+}))
+
+viewof priorSd = (priorReset, Inputs.range([0.1, 10], {
+  label: "Prior SD",
+  value: priorPresets[priorPreset].s,
+  step: 0.05,
+  transform: Math.log
+}))
+
+viewof priorLink = (priorReset, Inputs.radio(["logit", "probit"], {
+  label: "Link",
+  value: "logit"
+}))
+```

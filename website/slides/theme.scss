@@ -113,16 +113,20 @@ $link-accent: #DE7E50; // the only non-blue in the deck
 /* The globe dashboard of week 6 (apps/_bayes-globe-*.qmd) runs on a slide. Observable Inputs
    take the deck's font size, so the controls column uses .xsmall, and these rules only tighten
    the spacing of the form rows so all controls fit beside the three panels. */
-.reveal .globe-dashboard form {
+.reveal .globe-dashboard form,
+.reveal .prior-dashboard form {
   margin: 0.15em 0;
   --label-width: 7em;
 }
 
-.reveal .globe-dashboard p {
+.reveal .globe-dashboard p,
+.reveal .prior-dashboard p {
   margin: 0.2em 0;
 }
 
-/* Start the panels below the Mannheim logo. */
-.reveal .globe-dashboard .column:last-child {
+/* Start the panels below the Mannheim logo. The prior dashboard of week 11
+   (apps/_logit-priors-*.qmd) shares these rules. */
+.reveal .globe-dashboard .column:last-child,
+.reveal .prior-dashboard .column:last-child {
   padding-top: 1.5em;
 }

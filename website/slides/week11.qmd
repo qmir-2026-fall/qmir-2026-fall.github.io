@@ -1,0 +1,2312 @@
+---
+title: "Week 11: Modelling binary outcomes: logit and probit"
+---
+
+```{r}
+#| label: setup
+#| include: false
+
+start_time <- Sys.time()
+
+library(tidyverse) # wrangling and visualization
+library(here) # project-root-relative paths
+library(brms) # Bayesian regression via Stan
+library(broom.mixed) # tidy model output
+library(patchwork) # multi-panel figures
+
+# _quarto.yml is a project-root marker, so anchor here() at the repo root.
+here::i_am("website/slides/week11.qmd")
+
+# rstan does not build against the installed StanHeaders, cmdstanr does.
+options(brms.backend = "cmdstanr")
+
+# Shared palette. Reused verbatim across slides, homework and solutions so a
+# chain colour means the same thing in every artefact of the course.
+col_1 <- "steelblue"
+col_2 <- "#E07B39"
+col_3 <- "#7B3F9E"
+col_4 <- "goldenrod3"
+chain_cols <- c(col_1, col_2, col_3, col_4)
+
+# Print missing values as empty cells.
+options(knitr.kable.NA = "")
+
+# Median and 90 percent interval, rounded for inline use.
+q3 <- function(v, digits = 2) {
+  round(quantile(v, c(0.05, 0.5, 0.95)), digits)
+}
+
+# Percent, rounded, for inline use.
+pct <- function(x, digits = 0) {
+  round(100 * x, digits)
+}
+
+# Starting values: every coefficient at 0, plus a little noise, one list
+# per chain. Shown and explained on the "Where the chains start" slide.
+init_near_zero <- function(n_coef, chains = 4) {
+  map(seq_len(chains), \(chain) list(b = rnorm(n_coef, 0, 0.1)))
+}
+
+# Area under the ROC curve by ranks: the share of (voter, non-voter)
+# pairs in which the voter gets the higher predicted probability.
+auc <- function(p, y) {
+  r <- rank(p)
+  n1 <- sum(y == 1)
+  n0 <- sum(y == 0)
+  (sum(r[y == 1]) - n1 * (n1 + 1) / 2) / (n1 * n0)
+}
+
+# DAG helper, as in weeks 9 and 10: nodes(name, x, y, label), edges(from, to).
+# Arrows are shortened at both ends so they stop at the node labels.
+draw_dag <- function(nodes, edges, title = NULL, shrink = 0.28) {
+  segs <- edges |>
+    left_join(nodes, by = c("from" = "name")) |>
+    left_join(nodes, by = c("to" = "name"), suffix = c("", "end")) |>
+    mutate(
+      len = sqrt((xend - x)^2 + (yend - y)^2),
+      dx = (xend - x) / len,
+      dy = (yend - y) / len,
+      x = x + shrink * dx,
+      y = y + shrink * dy,
+      xend = xend - shrink * dx,
+      yend = yend - shrink * dy
+    )
+  ggplot() +
+    geom_segment(
+      data = segs,
+      aes(x = x, y = y, xend = xend, yend = yend),
+      arrow = arrow(length = unit(0.22, "cm"), type = "closed"),
+      linewidth = 0.9,
+      colour = "grey25"
+    ) +
+    geom_label(
+      data = nodes,
+      aes(x = x, y = y, label = label),
+      size = 4,
+      fill = "white",
+      fontface = "bold",
+      label.padding = unit(0.4, "lines")
+    ) +
+    coord_cartesian(clip = "off") +
+    scale_x_continuous(expand = expansion(add = 0.4)) +
+    scale_y_continuous(expand = expansion(add = 0.3)) +
+    theme_void() +
+    labs(title = title)
+}
+```
+
+```{r}
+#| label: data-turnout
+#| include: false
+
+# Synthetic data with a known truth. Written once and committed, so the deck
+# renders identically everywhere.
+turnout_csv <- here("website", "slides", "data", "week11-turnout.csv")
+if (!file.exists(turnout_csv)) {
+  set.seed(2026)
+  n_people <- 1000
+  tibble(
+    education = round(pmin(pmax(rnorm(n_people, 13, 2.5), 8), 20)),
+    income = round(pmin(pmax(rnorm(n_people, 2.5, 0.9), 0.5), 6), 1),
+    woman = rbinom(n_people, 1, 0.5)
+  ) |>
+    mutate(
+      pol_interest = round(
+        pmin(
+          pmax(
+            5 +
+              0.45 * (education - 13) +
+              0.8 * (income - 2.5) -
+              0.6 * woman +
+              rnorm(n_people, 0, 1.6),
+            0
+          ),
+          10
+        )
+      ),
+      voted = rbinom(
+        n_people,
+        1,
+        plogis(
+          1 +
+            0.30 * (pol_interest - 5) +
+            0.22 * (education - 13) +
+            0.45 * (income - 2.5) +
+            0.35 * woman
+        )
+      )
+    ) |>
+    select(voted, pol_interest, education, income, woman) |>
+    write_csv(turnout_csv)
+}
+
+turnout <- read_csv(turnout_csv, show_col_types = FALSE)
+n_people <- nrow(turnout)
+turnout_rate <- mean(turnout$voted)
+```
+
+## Week 11 goals {#sec-week11-goals .smaller}
+
+::: notes
+Read the goals aloud and come back to them at the end.
+Goals 3 and 5 matter most for the exam.
+:::
+
+By the end of today, you will be able to:
+
+1. Explain why a straight line fails for a **yes-or-no outcome**, and how a **link function** fixes it with one new line on the model card.
+2. Move between **probabilities, odds and log-odds**, and read a logit or probit coefficient, including as an **odds ratio**.
+3. Choose **priors on the log-odds scale** and check them with a prior predictive check.
+4. Judge yes-or-no predictions with a **confusion matrix**, **sensitivity and specificity**, and the **ROC curve** and **AUC**.
+5. Report a binary model **on the probability scale**: expected probabilities, predicted outcomes and marginal effects.
+
+## Today {#sec-today .smaller}
+
+::: notes
+One minute.
+The callout is the frame for the whole session.
+:::
+
+1. **Yes or no:** why a straight line breaks, and the link function
+2. **The log-odds scale:** logit, probit, odds ratios
+3. **Priors on the log-odds scale:** an interactive dashboard
+4. **Judging yes-or-no predictions:** confusion matrix, ROC and AUC
+5. **Turnout and the eight steps:** three models, interpreted on the probability scale
+
+. . .
+
+::: {.callout-note}
+**The engine does not change today.**
+Likelihood times prior, sampled by MCMC, read off the posterior draws.
+We change the outcome distribution, and add one line that connects it to the linear predictor.
+:::
+
+## Where today fits {#sec-where-today-fits .smaller}
+
+Weeks 8 to 10: an outcome on a continuous scale.
+Today: an outcome that is **0 or 1**, so steps 3, 6b and 7 change most.
+
+{{< include _workflow-8step.qmd >}}
+
+::: notes
+Point at step 3: one new line on the card.
+Point at step 6b: the confusion matrix and ROC join the posterior predictive check.
+Point at step 7: everything a reader cares about is a probability, so we translate back.
+:::
+
+# Yes or no {#sec-yes-or-no}
+
+## Out of bounds {#sec-out-of-bounds .smaller}
+
+::: notes
+Ask first: what is the expected value of a 0/1 variable?
+It is the share of ones, a probability.
+So a regression line for voted is a line of probabilities.
+Point at both ends: the line runs below 0 and above 1.
+Callback to week 8: there, part of the predicted values lay above 100, a value no country can have.
+Same disease, and here it is worse, because the outcome cannot be anything but 0 or 1.
+Two more symptoms for those who remember week 8's assumptions: the variance is p(1 - p), so it changes with p (A3), and residuals take only two values (A6).
+:::
+
+Today's data: did a person vote (1) or not (0), and how interested are they in politics (0 to 10)?
+
+:::: {.columns}
+
+::: {.column width="60%"}
+```{r}
+#| label: fig-out-of-bounds
+#| fig-cap: "Turnout (0 or 1, jittered) against political interest for 1000 people, with a
+#|   least-squares line drawn for the eye and extended past the data. The line reads as a
+#|   probability of voting, and it runs below 0 and above 1."
+#| fig-height: 3.5
+#| fig-width: 6
+#| dpi: 500
+
+ggplot(turnout, aes(x = pol_interest, y = voted)) +
+  annotate(
+    "rect",
+    xmin = -Inf,
+    xmax = Inf,
+    ymin = 1,
+    ymax = Inf,
+    fill = col_2,
+    alpha = 0.15
+  ) +
+  annotate(
+    "rect",
+    xmin = -Inf,
+    xmax = Inf,
+    ymin = -Inf,
+    ymax = 0,
+    fill = col_2,
+    alpha = 0.15
+  ) +
+  geom_jitter(width = 0.25, height = 0.04, alpha = 0.15, colour = col_1) +
+  geom_smooth(
+    method = "lm",
+    formula = y ~ x,
+    fullrange = TRUE,
+    se = FALSE,
+    colour = col_2,
+    linewidth = 1.2
+  ) +
+  scale_x_continuous(limits = c(-8, 18), breaks = seq(-5, 15, by = 5)) +
+  theme_classic() +
+  labs(
+    x = "Political interest (observed from 0 to 10)",
+    y = "Voted / probability of voting",
+    title = "A straight line leaves the unit interval"
+  )
+```
+:::
+
+::: {.column width="40%"}
+::: {.small}
+- The mean of a 0/1 variable is the **share of ones**: a **probability**.
+- A straight line has **no floor and no ceiling**.
+- In week 8 the line ran past 100.
+  Here it runs past **0 and 1**, which no probability can.
+
+> **Q:** What is the expected probability of voting for someone with interest $-5$?
+> Does the question even make sense?
+:::
+:::
+
+::::
+
+## From a line to a probability {#sec-link .smaller}
+
+::: notes
+The fix: keep the line, but bend it into the unit interval.
+The linear predictor can be any number at all.
+The S-curve takes any number and returns a probability.
+Callback to week 6: one person's vote is one globe toss, with their own probability.
+A binomial with one toss is called a Bernoulli.
+:::
+
+Keep the linear predictor, which can be **any number**, and pass it through an **S-curve** that returns a number between 0 and 1.
+
+:::: {.columns}
+
+::: {.column width="55%"}
+```{r}
+#| label: fig-logistic
+#| fig-cap: "The logistic function. Any value of the linear predictor (horizontal axis) maps
+#|   to a probability between 0 and 1 (vertical axis). At 0 the probability is 0.5, and the
+#|   curve flattens towards 0 and 1 at the ends without ever reaching them."
+#| fig-height: 3.6
+#| fig-width: 5.5
+#| dpi: 500
+
+tibble(eta = seq(-6, 6, length.out = 400)) |>
+  mutate(p = plogis(eta)) |>
+  ggplot(aes(x = eta, y = p)) +
+  geom_hline(yintercept = c(0, 1), linetype = "dashed", colour = "grey50") +
+  geom_line(colour = col_2, linewidth = 1.3) +
+  theme_classic() +
+  labs(
+    x = "Linear predictor (any number)",
+    y = "Probability",
+    title = "The S-curve bends a line into (0, 1)"
+  )
+```
+:::
+
+::: {.column width="45%"}
+- The **link function** connects the probability to the linear predictor.
+- One person's vote is **one globe toss** from week 6, with a probability $p_i$ of their own.
+- A binomial with a single toss is the **Bernoulli** distribution: $y_i$ is 1 with probability $p_i$, and 0 otherwise.
+:::
+
+::::
+
+## One new line on the model card {#sec-model-card-new .smaller}
+
+::: notes
+Put the two cards side by side and ask: what changed?
+Two things, and only two.
+The outcome line changes its distribution, because the data are 0 or 1.
+The link wraps the left side of the linear predictor line.
+The right side, alpha plus beta x, is exactly what we have written since week 8.
+Sigma drops out: a Bernoulli has one parameter, and its variance p(1 - p) follows from it.
+:::
+
+:::: {.columns}
+
+::: {.column width="50%"}
+**Weeks 8 to 10**
+
+$$
+\begin{aligned}
+y_i &\sim \mathcal{N}(\mu_i, \sigma) \\
+\mu_i &= \alpha + \beta x_i
+\end{aligned}
+$$ {#eq-card-normal}
+:::
+
+::: {.column width="50%"}
+**Today**
+
+$$
+\begin{aligned}
+y_i &\sim \text{Bernoulli}(p_i) \\
+\underbrace{\operatorname{logit}(p_i)}_{\text{the link}} &= \alpha + \beta x_i
+\end{aligned}
+$$ {#eq-card-bernoulli}
+:::
+
+::::
+
+. . .
+
+::: {.small}
+- The **outcome distribution** follows the data: 0 or 1, so Bernoulli.
+- The **link** $\operatorname{logit}(p_i)$ stretches the probability $p_i$ onto the whole number line, where the linear predictor lives.
+- The **linear predictor** $\alpha + \beta x_i$ is untouched.
+  Controls, dummies and interactions all work as before.
+- $\sigma$ **drops out**: once $p_i$ is known, so is the spread, $p_i(1 - p_i)$.
+:::
+
+. . .
+
+::: {.callout-note}
+**Every model so far was already a generalised linear model.**
+In @eq-card-normal the link is the identity, $\mu_i = \alpha + \beta x_i$, which is why we never had to write it down.
+:::
+
+## Two links: logit and probit {#sec-logit-probit .smaller}
+
+::: notes
+Two S-curves dominate applied work.
+Logit is the logistic curve from before, probit is the cumulative normal distribution from week 1.
+The probit curve is steeper, so its coefficients come out smaller, about 1.6 times.
+The fitted probabilities are almost identical, as step 7 will show.
+The homework uses probit.
+:::
+
+:::: {.columns}
+
+::: {.column width="45%"}
+::: {.small}
+| Link | Linear predictor $=$ | In `brms` |
+|---|---|---|
+| Logit | $\log \frac{p_i}{1 - p_i}$ | `bernoulli()` |
+| Probit | $\Phi^{-1}(p_i)$ | `bernoulli(link = "probit")` |
+
+: The two links. $\Phi$ is the cumulative standard normal distribution from week 1. {#tbl-links}
+:::
+
+- Probit coefficients are about **1.6 times smaller** than logit ones.
+- The fitted **probabilities** are almost the same.
+:::
+
+::: {.column width="55%"}
+```{r}
+#| label: fig-links
+#| fig-cap: "The two common links, drawn as the curve from the linear predictor back to the
+#|   probability. Logit uses the logistic curve, probit the cumulative standard normal
+#|   distribution. Probit is steeper, so the same probabilities need smaller coefficients."
+#| fig-height: 3.4
+#| fig-width: 5.5
+#| dpi: 500
+
+tibble(eta = seq(-4, 4, length.out = 400)) |>
+  mutate(Logit = plogis(eta), Probit = pnorm(eta)) |>
+  pivot_longer(c(Logit, Probit), names_to = "link", values_to = "p") |>
+  ggplot(aes(x = eta, y = p, colour = link)) +
+  geom_line(linewidth = 1.3) +
+  scale_colour_manual(values = c(Logit = col_2, Probit = col_1)) +
+  theme_classic() +
+  labs(
+    x = "Linear predictor",
+    y = "Probability",
+    colour = NULL,
+    title = "Two S-curves"
+  )
+```
+:::
+
+::::
+
+## The log-odds scale {#sec-log-odds .smaller}
+
+```{r}
+#| label: odds-numbers
+#| include: false
+
+or_example <- round(exp(0.5), 2)
+```
+
+::: notes
+Walk one row: a probability of 0.75 is odds of 3, three yeses for every no.
+The log of the odds is the logit.
+Point: 0.5 sits at 0, the scale is symmetric, and it stretches without end towards 0 and 1.
+:::
+
+:::: {.columns}
+
+::: {.column width="45%"}
+::: {.small}
+```{r}
+#| label: tbl-log-odds
+#| tbl-cap: "Probability, odds and log-odds. The logit link is the last column. It is 0
+#|   at a probability of 0.5, symmetric around it, and unbounded towards 0 and 1."
+#| code-fold: false
+
+tibble(p = c(0.0001, 0.05, 0.25, 0.5, 0.75, 0.95, 0.9999)) |>
+  mutate(odds = p / (1 - p), log_odds = log(odds)) |>
+  knitr::kable(
+    digits = c(4, 4, 2),
+    col.names = c("Probability", "Odds", "Log-odds")
+  )
+```
+:::
+:::
+
+::: {.column width="55%"}
+- **Odds** $= \frac{p}{1 - p}$: a probability of 0.75 is odds of 3, three yeses for every no.
+- **Log-odds** $= \log(\text{odds})$, the **logit**: any number from $-\infty$ to $+\infty$.
+
+- The logit link says: the **log-odds** are a straight line in the predictors.
+- So **coefficients and priors** live on the log-odds scale.
+:::
+
+::::
+
+## Odds ratios {#sec-odds-ratio .smaller}
+
+::: notes
+A coefficient adds to the log-odds, so exp of it multiplies the odds: the odds ratio.
+You will meet odds ratios in many IR papers.
+Then the warning: odds are not probabilities, and an odds ratio of 1.65 does not mean 65 percent more likely.
+Point at the figure: the same step of 0.5 log-odds moves the probability far more in the middle than at the edge.
+:::
+
+:::: {.columns}
+
+::: {.column width="55%"}
+```{r}
+#| label: fig-same-step
+#| fig-cap: "The same step of 0.5 on the log-odds scale (arrows), taken from three starting
+#|   points on the logistic curve. Near a probability of 0.5 it moves the probability by about
+#|   12 points, near 0.03 or 0.95 by about 2."
+#| fig-height: 3.3
+#| fig-width: 5.5
+#| dpi: 500
+
+steps <- tibble(from = c(-3.5, -0.25, 3)) |>
+  mutate(to = from + 0.5, p_from = plogis(from), p_to = plogis(to))
+
+tibble(eta = seq(-5, 5, length.out = 400)) |>
+  mutate(p = plogis(eta)) |>
+  ggplot(aes(x = eta, y = p)) +
+  geom_line(colour = "grey60", linewidth = 1) +
+  geom_segment(
+    data = steps,
+    aes(x = from, xend = to, y = p_from, yend = p_to),
+    inherit.aes = FALSE,
+    arrow = arrow(length = unit(0.2, "cm"), type = "closed"),
+    colour = col_2,
+    linewidth = 1.3
+  ) +
+  geom_text(
+    data = steps,
+    aes(
+      x = to + 0.2,
+      y = p_to,
+      label = sprintf("+%.0f points", 100 * (p_to - p_from))
+    ),
+    inherit.aes = FALSE,
+    hjust = 0,
+    vjust = 1.2,
+    size = 3.5,
+    colour = col_2
+  ) +
+  theme_classic() +
+  labs(
+    x = "Log-odds",
+    y = "Probability",
+    title = "One step, three changes in probability"
+  )
+```
+:::
+
+::: {.column width="45%"}
+- A coefficient $\beta$ **adds** $\beta$ to the log-odds per unit of $x$.
+- So $\exp(\beta)$ **multiplies** the odds: the **odds ratio**.
+  With $\beta = 0.5$, the odds are `r or_example` times as large.
+- Near 0.5, a step on the log-odds scale moves the probability a lot.
+  Near 0 or 1, it barely moves it (@fig-same-step).
+
+::: {.small}
+::: {.callout-warning}
+**Odds are not probabilities.**
+An odds ratio of `r or_example` does not mean "`r round(100 * (or_example - 1))` percent more likely".
+How much the probability changes depends on where it starts, so we report probabilities at step 7.
+:::
+:::
+:::
+
+::::
+
+# Priors on the log-odds scale {#sec-priors-logit}
+
+## Wide is not vague {#sec-wide-not-vague .smaller}
+
+```{r}
+#| label: wide-numbers
+#| include: false
+
+wide_extreme <- 2 * (1 - pnorm(qlogis(0.95), 0, 10))
+weak_extreme <- 2 * (1 - pnorm(qlogis(0.95), 0, 1.5))
+```
+
+::: notes
+The trap.
+A normal prior with SD 10 on the intercept looks wonderfully uninformed.
+Push its draws through the S-curve: most of them land near 0 or 1.
+That prior says: turnout is almost surely close to 0 percent or close to 100 percent.
+That is a strong belief, and almost never the one we meant.
+SD 1.5 spreads the probabilities roughly evenly over the whole unit interval instead.
+:::
+
+Draw an intercept $\alpha$ from the prior, and push it through the S-curve:
+
+```{r}
+#| label: fig-wide-not-vague
+#| fig-cap: "Ten thousand draws from two priors for the intercept, on the log-odds scale (top)
+#|   and turned into probabilities (bottom). The wide prior N(0, 10) puts most of its draws
+#|   near a probability of 0 or 1. The narrower N(0, 1.5) spreads them over the whole unit
+#|   interval."
+#| fig-height: 4.2
+#| dpi: 500
+
+set.seed(2026)
+prior_draws <- tibble(
+  prior = rep(c("Wide: N(0, 10)", "Narrower: N(0, 1.5)"), each = 10000),
+  alpha = c(rnorm(10000, 0, 10), rnorm(10000, 0, 1.5))
+) |>
+  mutate(
+    prior = fct_inorder(prior),
+    p = plogis(alpha)
+  )
+
+logit_panel <- ggplot(prior_draws, aes(x = alpha)) +
+  geom_histogram(bins = 50, fill = col_1, colour = "white") +
+  facet_wrap(~prior, scales = "free") +
+  theme_classic() +
+  labs(
+    x = "Intercept on the log-odds scale",
+    y = "Draws",
+    title = "The prior as written"
+  )
+
+prob_panel <- ggplot(prior_draws, aes(x = p)) +
+  geom_histogram(bins = 40, boundary = 0, fill = col_2, colour = "white") +
+  facet_wrap(~prior, scales = "free_y") +
+  theme_classic() +
+  labs(x = "Probability", y = "Draws", title = "The prior as it acts")
+
+logit_panel / prob_panel
+```
+
+The wide prior puts **`r pct(wide_extreme)` percent** of its probabilities below 0.05 or above 0.95.
+The narrower one puts **`r pct(weak_extreme)` percent** there.
+
+## Try it {#sec-try-it .smaller}
+
+::: notes
+Needs internet: the plotting library loads from a CDN.
+Offline, use @fig-wide-not-vague and point students to the page apps/logit-priors.qmd.
+Predict first, then move: start at the wide preset and slide the SD down.
+Ask: at which SD does the probability look roughly flat?
+Then switch the link to probit with the same prior: the same numbers mean something else.
+:::
+
+::: {.prior-dashboard}
+
+:::: {.columns}
+
+::: {.column width="40%"}
+::: {.xsmall}
+{{< include ../apps/_logit-priors-controls.qmd >}}
+:::
+:::
+
+::: {.column width="60%"}
+```{ojs}
+//| label: prior-slide-size
+//| echo: false
+priorWidth = 600
+priorHeight = 175
+```
+
+```{ojs}
+//| label: fig-prior-slide
+//| echo: false
+//| fig-cap: "Draws from a normal prior on the link scale (top) and the probabilities they imply (bottom)."
+priorPanels()
+```
+
+```{ojs}
+//| label: prior-slide-readout
+//| echo: false
+html`<p class="xsmall">Below 0.05 or above 0.95: <strong>${fmtPct(priorSummary.extreme)}</strong> of the prior. Prior median probability ${priorSummary.median.toFixed(2)}.</p>`
+```
+:::
+
+::::
+
+:::
+
+{{< include ../apps/_logit-priors-engine.qmd >}}
+
+## We cannot eyeball it, so we simulate it {#sec-simulate-it .smaller}
+
+::: notes
+The takeaway of the section, say it slowly.
+On a normal scale we could read a prior off its numbers.
+On the log-odds scale we cannot, and the slopes are even harder, because their effect depends on where the intercept sits.
+We already own the remedy: the prior predictive check from week 8.
+The dashboard was one, for a single number.
+At step 4 we do it for the whole model.
+:::
+
+- On the log-odds scale, **"wide" and "uninformed" come apart**: a prior's numbers no longer say what it believes about probabilities.
+- Slopes are harder still: how much a slope moves the probability depends on the intercept.
+
+. . .
+
+::: {.callout-important}
+**When intuition about a prior fails, simulate from it.**
+Draw from the priors, push the draws through the link, and look at the probabilities they imply.
+That is the prior predictive check from week 8, step 4, and the dashboard was one for a single number.
+:::
+
+. . .
+
+> **Q:** What prior predictive picture would convince you that a prior for turnout is reasonable?
+
+# Judging yes-or-no predictions {#sec-judging}
+
+```{r}
+#| label: toy-data
+#| include: false
+
+toy <- tibble(
+  person = LETTERS[1:10],
+  p_hat = c(0.93, 0.88, 0.81, 0.74, 0.66, 0.58, 0.49, 0.41, 0.33, 0.21),
+  voted = c(1, 1, 1, 0, 1, 1, 1, 0, 1, 0)
+)
+
+# Counts at a threshold.
+classify <- function(p, y, threshold) {
+  pred <- as.integer(p >= threshold)
+  tibble(
+    threshold = threshold,
+    tp = sum(pred == 1 & y == 1),
+    fp = sum(pred == 1 & y == 0),
+    tn = sum(pred == 0 & y == 0),
+    fn = sum(pred == 0 & y == 1)
+  ) |>
+    mutate(
+      sensitivity = tp / (tp + fn),
+      specificity = tn / (tn + fp),
+      accuracy = (tp + tn) / length(y)
+    )
+}
+
+toy_50 <- classify(toy$p_hat, toy$voted, 0.5)
+toy_30 <- classify(toy$p_hat, toy$voted, 0.3)
+toy_70 <- classify(toy$p_hat, toy$voted, 0.7)
+toy_all <- classify(rep(1, 10), toy$voted, 0.5)
+toy_auc <- auc(toy$p_hat, toy$voted)
+toy_pairs <- sum(toy$voted == 1) * sum(toy$voted == 0)
+```
+
+## Confusion matrix {#sec-confusion .smaller}
+
+::: notes
+A model gives a probability per person, but the world gives a 0 or a 1.
+To compare, pick a threshold: predict "votes" when the probability is at least 0.5.
+Walk the table: A to F are predicted to vote, G to J not.
+Count the four cells together with the room.
+Then the pitfall: "everyone votes" has the same accuracy and is useless for non-voters.
+That is why we report sensitivity and specificity, not accuracy alone.
+:::
+
+::: {.small}
+```{r}
+#| label: tbl-toy
+#| tbl-cap: "Ten people, A to J, the probability of voting a model gives each, and whether they voted."
+
+toy_wide <- rbind(
+  Probability = sprintf("%.2f", toy$p_hat),
+  Voted = as.character(toy$voted)
+)
+colnames(toy_wide) <- toy$person
+knitr::kable(toy_wide, align = "c")
+```
+:::
+
+Predict **"votes"** when the probability is at least **0.5**, then count:
+
+:::: {.columns}
+
+::: {.column width="55%"}
+::: {.small}
+| | Predicted: no | Predicted: votes |
+|---|:-:|:-:|
+| **Did not vote** | `r toy_50$tn` true negatives | `r toy_50$fp` false positive |
+| **Voted** | `r toy_50$fn` false negatives | `r toy_50$tp` true positives |
+
+: The confusion matrix of @tbl-toy at a threshold of 0.5. Rows are what happened, columns what the model predicted. {#tbl-confusion-toy}
+:::
+:::
+
+::: {.column width="45%"}
+- **Sensitivity**, the share of voters it catches: `r toy_50$tp` of `r toy_50$tp + toy_50$fn`, **`r round(toy_50$sensitivity, 2)`**.
+- **Specificity**, the share of non-voters it catches: `r toy_50$tn` of `r toy_50$tn + toy_50$fp`, **`r round(toy_50$specificity, 2)`**.
+- **Accuracy**, the share right overall: **`r toy_50$accuracy`**.
+:::
+
+::::
+
+. . .
+
+::: {.small}
+::: {.callout-warning}
+**Accuracy alone flatters a model when most people vote.**
+Predicting "everyone votes" is also right `r pct(toy_all$accuracy)` percent of the time, with sensitivity `r toy_all$sensitivity` and specificity `r toy_all$specificity`.
+:::
+:::
+
+## Moving the threshold {#sec-threshold .smaller}
+
+::: notes
+Skip if behind, the ROC slide says it again.
+Lower the threshold: more people predicted to vote, so more voters caught, and more non-voters wrongly caught too.
+Raise it: the reverse.
+There is no free lunch: one threshold trades sensitivity for specificity.
+:::
+
+The threshold of 0.5 is a **choice**.
+Move it, and the two rates trade off:
+
+::: {.small}
+| Threshold | Sensitivity (voters caught) | Specificity (non-voters caught) |
+|:-:|:-:|:-:|
+| 0.3 | `r round(toy_30$sensitivity, 2)` | `r round(toy_30$specificity, 2)` |
+| 0.5 | `r round(toy_50$sensitivity, 2)` | `r round(toy_50$specificity, 2)` |
+| 0.7 | `r round(toy_70$sensitivity, 2)` | `r round(toy_70$specificity, 2)` |
+
+: Sensitivity and specificity of @tbl-toy at three thresholds. A lower threshold catches more voters and misclassifies more non-voters. {#tbl-thresholds}
+:::
+
+. . .
+
+- **Lower** threshold: more people predicted to vote, so sensitivity rises and specificity falls.
+- **Higher** threshold: the reverse.
+- Which trade-off is right depends on what a mistake costs, which is a substantive question, not a statistical one.
+
+## ROC curve and AUC {#sec-roc .smaller}
+
+::: notes
+Instead of picking one threshold, try them all.
+Each threshold is one point: false positive rate across, sensitivity up.
+The 0.5 threshold of the confusion matrix is the marked point.
+AUC: the area under that curve.
+It has a lovely counting reading, week 6 again: take every pair of one voter and one non-voter, and count how often the voter got the higher probability.
+Here 16 of 21 pairs.
+0.5 is a coin flip, 1 means every voter ranks above every non-voter.
+:::
+
+:::: {.columns}
+
+::: {.column width="55%"}
+```{r}
+#| label: fig-roc-toy
+#| fig-cap: "The ROC curve of the ten people in the toy table. Each point is one threshold,
+#|   with the false positive rate (1 minus specificity) across and sensitivity up. The orange
+#|   point is the threshold of 0.5. The dashed diagonal is a model that guesses."
+#| fig-height: 3.8
+#| fig-width: 5
+#| dpi: 500
+
+toy_roc <- map(c(1.01, sort(toy$p_hat, decreasing = TRUE), 0), \(t) {
+  classify(toy$p_hat, toy$voted, t)
+}) |>
+  bind_rows() |>
+  mutate(fpr = 1 - specificity)
+
+ggplot(toy_roc, aes(x = fpr, y = sensitivity)) +
+  geom_abline(linetype = "dashed", colour = "grey50") +
+  geom_path(colour = col_1, linewidth = 1.2) +
+  geom_point(colour = col_1, size = 2) +
+  geom_point(
+    data = mutate(toy_50, fpr = 1 - specificity),
+    colour = col_2,
+    size = 4
+  ) +
+  coord_equal() +
+  theme_classic() +
+  labs(
+    x = "False positive rate (1 - specificity)",
+    y = "Sensitivity",
+    title = "Every threshold at once"
+  )
+```
+:::
+
+::: {.column width="45%"}
+- The **ROC curve** shows sensitivity against the false positive rate, at **every** threshold.
+- The confusion matrix is **one point** on it.
+
+- **AUC**, the area under the curve: of all pairs of one voter and one non-voter, the share in which the **voter got the higher probability**.
+- Here `r round(toy_auc * toy_pairs)` of `r toy_pairs` pairs: AUC = **`r round(toy_auc, 2)`**.
+- 0.5 is a **coin flip**, 1 is a **perfect ranking**.
+:::
+
+::::
+
+# Turnout and the eight steps {#sec-eight-steps}
+
+## Does political interest make people vote? {#sec-question .smaller}
+
+::: notes
+Today's story, kept from last term: synthetic data, so the truth is known.
+Political interest is the classic predictor of turnout.
+But who is interested is not random: education and income raise interest and also make voting easier.
+Map the story onto the letters: y, x, and three controls.
+:::
+
+> **Does political interest raise the probability of voting, among people with the same education, income and gender?**
+
+. . .
+
+:::: {.columns}
+
+::: {.column width="55%"}
+- $y$: **voted** in the last national election, 1 or 0
+- $x$: **political interest**, from 0 to 10
+- $e$: **education**, in years
+- $m$: **income**, in thousand EUR per month
+- $w$: **woman**, a dummy (1 = woman, 0 = man)
+:::
+
+::: {.column width="45%"}
+::: {.callout-note}
+**Our data: `r n_people` people, synthetic.**
+Built so that the truth is known, with a turnout of `r pct(turnout_rate)` percent.
+:::
+:::
+
+::::
+
+## Our theory as a DAG {#sec-dag .smaller}
+
+::: notes
+As in weeks 9 and 10: draw the theory before writing the model.
+All three controls are forks: each affects interest and turnout.
+Education and income raise both, so leaving them out inflates the slope of interest.
+Women report less interest and vote slightly more, so leaving gender out shrinks it a little.
+Either way, the model would credit their influence to interest.
+:::
+
+:::: {.columns}
+
+::: {.column width="55%"}
+```{r}
+#| label: fig-dag
+#| fig-cap: "Our theory as a DAG. Education, income and gender each influence both
+#|   political interest and turnout, so each is a fork, and political interest influences
+#|   turnout."
+#| fig-height: 3.6
+#| fig-width: 5.4
+#| dpi: 500
+
+draw_dag(
+  nodes = tibble(
+    name = c("E", "M", "W", "X", "Y"),
+    x = c(0, 1.5, 3, 0, 3),
+    y = c(1.6, 1.6, 1.6, 0, 0),
+    label = c(
+      "Education\n(e)",
+      "Income\n(m)",
+      "Woman\n(w)",
+      "Political\ninterest (x)",
+      "Voted (y)"
+    )
+  ),
+  edges = tibble(
+    from = c("E", "E", "M", "M", "W", "W", "X"),
+    to = c("X", "Y", "X", "Y", "X", "Y", "Y")
+  ),
+  title = "Our theory",
+  shrink = 0.5
+)
+```
+:::
+
+::: {.column width="45%"}
+- Every control is a **fork**, a confounder.
+- **Education and income** raise interest **and** turnout: leaving them out **inflates** the slope of interest.
+- **Women** report less interest and vote slightly more: leaving gender out **shrinks** it.
+:::
+
+::::
+
+## Step 1: Estimand {#sec-step1 .smaller}
+
+::: notes
+The estimand is on the probability scale, because that is what a reader understands.
+Log-odds are a means to an end.
+Then the warning, as every week.
+:::
+
+The research question:
+
+> Does political interest raise the probability of voting?
+
+. . .
+
+What precisely do we want to learn?
+
+> By how many **percentage points** is the **probability of voting** higher for a person with one more point of political interest, among people with the **same education, income and gender**?
+
+. . .
+
+- On the **probability scale**, because that is the scale a reader understands.
+- Education, income and gender are held constant because they are forks in @fig-dag.
+
+. . .
+
+::: {.callout-warning}
+**A partial association is still not a causal effect.**
+Interest and turnout may share causes we have not measured, such as being asked to vote by a party or a parent.
+:::
+
+## Step 2: The data {#sec-step2 .smaller}
+
+```{r}
+#| label: step2-numbers
+#| include: false
+
+by_interest <- turnout |>
+  group_by(pol_interest) |>
+  summarise(n = n(), rate = mean(voted))
+rate_low <- by_interest |>
+  filter(pol_interest <= 2) |>
+  summarise(rate = weighted.mean(rate, n)) |>
+  pull(rate)
+rate_high <- by_interest |>
+  filter(pol_interest >= 8) |>
+  summarise(rate = weighted.mean(rate, n)) |>
+  pull(rate)
+```
+
+::: notes
+For a 0/1 outcome, the useful summary is a share per group.
+Turnout rises with interest, from under half to nearly everyone.
+Point at the edges: few people sit at 0 or 10, so the shares there are noisy.
+Ask the question, then: no, the pattern is bivariate, education and income are still in it.
+:::
+
+`r pct(turnout_rate)` percent of our `r n_people` people voted.
+
+:::: {.columns}
+
+::: {.column width="60%"}
+```{r}
+#| label: fig-step2
+#| fig-cap: "Share who voted at each level of political interest, with the number of people
+#|   at each level printed above the bar. Turnout rises with interest. Few people sit at the
+#|   extremes, so those shares rest on little data."
+#| fig-height: 3.8
+#| fig-width: 6
+#| dpi: 500
+
+ggplot(by_interest, aes(x = pol_interest, y = rate)) +
+  geom_col(fill = col_1, alpha = 0.8) +
+  geom_text(aes(label = n), vjust = -0.4, size = 3, colour = "grey30") +
+  scale_x_continuous(breaks = 0:10) +
+  scale_y_continuous(labels = scales::percent, limits = c(0, 1.05)) +
+  theme_classic() +
+  labs(
+    x = "Political interest",
+    y = "Share who voted",
+    title = "Turnout rises with interest"
+  )
+```
+:::
+
+::: {.column width="40%"}
+- Interest 0 to 2: **`r pct(rate_low)` percent** voted.
+- Interest 8 to 10: **`r pct(rate_high)` percent** voted.
+
+> **Q:** Does this difference tell us how much interest matters, among people with the same education and income?
+:::
+
+::::
+
+## Step 3: Formal model {#sec-step3 .smaller}
+
+::: notes
+The template of weeks 8 to 10, with today's new line.
+Read the outcome line: each person votes with their own probability.
+Read the link line: the log-odds of that probability is the linear predictor.
+Centring as in week 9: alpha is now the log-odds of voting for a man with interest 5, 13 years of education and 2500 EUR, a person we can defend a prior for.
+:::
+
+**1. Outcome distribution.**
+Each person votes with their own probability $p_i$:
+
+$$
+y_i \sim \text{Bernoulli}(p_i)
+$$ {#eq-likelihood}
+
+**2. Link and linear predictor.**
+The log-odds of voting are a straight line in the predictors:
+
+$$
+\operatorname{logit}(p_i) = \alpha + \beta_1 x_i + \beta_2 e_i + \beta_3 m_i + \beta_4 w_i
+$$ {#eq-linear-predictor}
+
+::: {.small}
+- $x_i$ is the political interest of person $i$ **minus 5**.
+- $e_i$ is their years of education **minus 13**.
+- $m_i$ is their monthly income in thousand EUR **minus 2.5**.
+- $w_i$ is 1 for a woman and 0 for a man, the **reference category**.
+
+All three continuous predictors are **centred**, as in week 9, so $\alpha$ is the log-odds of voting for a man with interest 5, 13 years of education and 2500 EUR a month.
+:::
+
+## Step 3: The posterior {#sec-step3-posterior .smaller}
+
+::: notes
+Count the unknowns out loud: five.
+No sigma this time.
+So five priors.
+:::
+
+**3. Posterior, proportional form.**
+
+$$
+P(\alpha, \beta_1, \beta_2, \beta_3, \beta_4 \mid \mathbf{y}, \mathbf{X}) \propto \mathcal{L}(\alpha, \beta_1, \beta_2, \beta_3, \beta_4 \mid \mathbf{y}, \mathbf{X}) \times P(\alpha) \, P(\beta_1) \, P(\beta_2) \, P(\beta_3) \, P(\beta_4)
+$$ {#eq-posterior}
+
+- $\mathbf{y}$ is the turnout column, and $\mathbf{X}$ holds the predictor columns, `r n_people` rows each.
+- The likelihood $\mathcal{L}$ comes from @eq-likelihood and @eq-linear-predictor, applied to every person.
+
+. . .
+
+The left side lists every unknown: **five parameters, so five priors**.
+There is **no $\sigma$**: the Bernoulli has no separate spread.
+
+## Step 3: The complete model {#sec-model-card .smaller}
+
+```{r}
+#| label: prior-numbers
+#| include: false
+
+alpha_range <- pct(plogis(qnorm(c(0.025, 0.975), 0, 1)))
+```
+
+::: notes
+The card, read top to bottom.
+One prior for every coefficient: a standard normal on the log-odds scale.
+Open the intercept live, the slopes are for reading at home.
+The divide-by-4 rule: on the logit scale, a slope moves the probability by at most a quarter of itself per unit, at p = 0.5.
+Step 4 checks what these priors imply, and they turn out generous.
+:::
+
+$$
+\begin{aligned}
+y_i &\sim \text{Bernoulli}(p_i) && \text{outcome distribution} \\
+\operatorname{logit}(p_i) &= \alpha + \beta_1 x_i + \beta_2 e_i + \beta_3 m_i + \beta_4 w_i && \text{linear predictor} \\
+\alpha, \beta_1, \beta_2, \beta_3, \beta_4 &\sim \mathcal{N}(0, 1) && \text{prior}
+\end{aligned}
+$$ {#eq-model}
+
+::: {.small}
+<details>
+<summary>The intercept, $\alpha \sim \mathcal{N}(0, 1)$</summary>
+
+::: {.callout-note}
+**The log-odds of voting for a typical man, centred on 50 percent.**
+The prior takes no side on whether such a man is more likely to vote or not.
+With 95 percent probability it lies between `r alpha_range[1]` and `r alpha_range[2]` percent, a wide range that leaves the data to decide.
+:::
+
+</details>
+
+<details>
+<summary>The slopes, $\beta_1, \dots, \beta_4 \sim \mathcal{N}(0, 1)$</summary>
+
+::: {.callout-note}
+**Centred on no association, because the sign is what we want to learn.**
+95 percent of the prior lies between $-2$ and $+2$ log-odds per unit of a predictor.
+A slope on the logit scale moves the probability by at most a quarter of itself [@gelman2020regression], so at most about 50 percentage points per unit, and mostly much less.
+Per point of interest that is generous, and step 4 shows how generous.
+:::
+
+</details>
+:::
+
+## Step 3: Three models to compare {#sec-three-models .smaller}
+
+::: notes
+Three models, so step 7 can show two things.
+Naive against adjusted: what the controls do, week 9.
+Logit against probit: what the link does, which is almost nothing.
+All three use the same prior, N(0, 1) on every coefficient.
+:::
+
+::: {.small}
+| Model | Link | Linear predictor | Shows |
+|---|---|---|---|
+| Naive | logit | $\alpha + \beta_1 x_i$ | what leaving out the forks does |
+| Adjusted | logit | $\alpha + \beta_1 x_i + \beta_2 e_i + \beta_3 m_i + \beta_4 w_i$ | our model, @eq-model |
+| Probit | probit | the same as Adjusted | what the choice of link does |
+
+: The three models fitted today. All share the outcome distribution of @eq-likelihood and the priors of @eq-model, N(0, 1) on every coefficient. {#tbl-three-models}
+:::
+
+## Step 4: Prior predictive check {#sec-step4 .smaller}
+
+```{r}
+#| label: prior-predictive
+#| include: false
+
+set.seed(2026)
+n_prior <- 4000
+prior_sets <- bind_rows(
+  tibble(
+    priors = "Wide: N(0, 10) on everything",
+    alpha = rnorm(n_prior, 0, 10),
+    beta_1 = rnorm(n_prior, 0, 10)
+  ),
+  tibble(
+    priors = "Ours: N(0, 1) on everything",
+    alpha = rnorm(n_prior, 0, 1),
+    beta_1 = rnorm(n_prior, 0, 1)
+  )
+) |>
+  mutate(priors = fct_inorder(priors), draw = row_number())
+
+prior_curves <- prior_sets |>
+  expand_grid(pol_interest = seq(0, 10, by = 0.25)) |>
+  mutate(p = plogis(alpha + beta_1 * (pol_interest - 5)))
+
+extreme_share <- prior_curves |>
+  filter(pol_interest %in% c(0, 10)) |>
+  group_by(priors) |>
+  summarise(share = mean(p < 0.01 | p > 0.99)) |>
+  pull(share)
+```
+
+::: notes
+Narrate if behind.
+Each line is one person-type world from the priors: a typical man, interest varied from 0 to 10.
+Left: the wide priors draw cliffs, from nobody voting to everybody voting at one step of interest.
+Right: our priors allow rising and falling curves, flat and steep ones.
+Be honest: N(0, 1) per point of interest is generous, so some curves are steep towards the ends.
+But they are curves, not cliffs, and with 1000 people the data will overrule the prior.
+This is the dashboard again, for the whole model.
+:::
+
+```{r}
+#| label: fig-prior-curves
+#| fig-cap: "Fifty curves per set of priors for the probability that a typical man votes,
+#|   against political interest. Wide N(0, 10) priors (left) mostly draw cliffs that jump from
+#|   0 to 1. N(0, 1) priors (right) allow rising, falling, flat and steep curves. Some are steep
+#|   towards the ends, so the prior is generous, but it does not draw cliffs."
+#| fig-height: 3.5
+#| dpi: 500
+
+prior_curves |>
+  filter(draw %in% c(1:50, n_prior + 1:50)) |>
+  ggplot(aes(x = pol_interest, y = p, group = draw)) +
+  geom_line(colour = col_3, alpha = 0.35) +
+  facet_wrap(~priors) +
+  scale_y_continuous(labels = scales::percent) +
+  scale_x_continuous(breaks = seq(0, 10, by = 2)) +
+  theme_classic() +
+  labs(
+    x = "Political interest",
+    y = "Probability of voting",
+    title = "Worlds our priors consider possible"
+  )
+```
+
+At interest 0 or 10, the wide priors put **`r pct(extreme_share[1])` percent** of probabilities below 1 or above 99 percent.
+Ours put **`r pct(extreme_share[2])` percent** there: generous, but far from cliffs.
+
+## Step 4: Simulated outcomes {#sec-step4-outcomes .smaller}
+
+```{r}
+#| label: fit-prior
+#| include: false
+
+# The adjusted model, sampled from the priors alone: no data enter.
+set.seed(2026)
+fit_prior <- brm(
+  voted ~ 0 + Intercept + pol5 + edu13 + inc25 + woman,
+  data = mutate(turnout, pol5 = pol_interest - 5, edu13 = education - 13, inc25 = income - 2.5),
+  family = bernoulli(),
+  prior = prior(normal(0, 1), class = "b"),
+  sample_prior = "only",
+  chains = 4,
+  cores = 4,
+  init = init_near_zero(5),
+  seed = 2026,
+  refresh = 0,
+  file = here("website", "slides", "data", "week11-fit-prior"),
+  file_refit = "on_change"
+)
+set.seed(2026)
+prior_share <- q3(100 * rowMeans(posterior_predict(fit_prior)), 0)
+```
+
+::: notes
+The curves were probabilities, now take the last step and draw actual outcomes: who votes and who does not.
+For each prior draw, every one of our 1000 people casts a simulated vote.
+Before seeing any data, the model expects about half of them to vote, like a coin toss.
+The wide intervals are the point: any turnout between almost nobody and almost everybody is possible under the prior.
+Step 6b shows the same plot after the data, where the intervals collapse.
+:::
+
+:::: {.columns}
+
+::: {.column width="55%"}
+```{r}
+#| label: fig-prior-outcomes
+#| fig-cap: "Simulated outcomes from the priors alone, for our 1000 people. Points and
+#|   intervals are the counts of 0 and 1 in 500 datasets drawn from the priors: about half and
+#|   half on average, with very wide intervals. The bars are the observed counts, drawn only for
+#|   scale, since the priors never saw them."
+#| fig-height: 3.6
+#| fig-width: 5
+#| dpi: 500
+
+set.seed(2026)
+pp_check(fit_prior, type = "bars", ndraws = 500) +
+  theme_classic() +
+  labs(x = "Voted", title = "A coin toss, before the data")
+```
+:::
+
+::: {.column width="45%"}
+- Each prior draw gives every person a probability, and then a **simulated vote**.
+- `sample_prior = "only"` fits the model **without the data**.
+- Before the data, the share who vote is **`r prior_share[2]` percent** on average, and anything from `r prior_share[1]` to `r prior_share[3]` percent is plausible (90 percent interval).
+
+::: {.callout-tip}
+**The prior takes no side on turnout.**
+It leaves the data to decide, and step 6b checks whether the fitted model does.
+:::
+:::
+
+::::
+
+## Step 5: Where the chains start {#sec-step5-init .smaller}
+
+::: notes
+New this week, and the homework will need it.
+By default Stan drops each chain at random values between -2 and 2, for every coefficient.
+Our predictors are centred, so that is harmless here.
+Now take a predictor on its raw scale, age in years, and a probit link.
+A start at beta = 2 makes the linear predictor about plus or minus 100.
+The normal distribution function rounds that to exactly 0 or 1, so somebody who did the opposite gets probability 0, and log(0) is minus infinity.
+Stan cannot climb from minus infinity, so it rejects the start, tries again, and gives up after 100 tries.
+Warn them: brms may return only the chains that survived, so check the Draws line of the summary says 4 chains.
+The fix: start every coefficient at 0, where the probability is one half, plus a little noise so the chains still start apart and R-hat still compares chains that began in different places.
+cores = 4 runs the four chains at once.
+:::
+
+:::: {.columns}
+
+::: {.column width="50%"}
+By default, Stan starts every chain at **random values between $-2$ and $2$**.
+
+- With **centred** predictors, as ours, that is harmless.
+- With a **raw** scale, such as age in years, and a probit link, a start of $\beta = 2$ puts the linear predictor near $\pm 100$.
+  $\Phi$ rounds that to exactly 0 or 1, and $\log(0) = -\infty$.
+
+::: {.small}
+```
+Chain 1 Rejecting initial value:
+Chain 1   Log probability evaluates to log(0), i.e. negative infinity.
+Chain 1   Stan can't start sampling from this initial value.
+...
+Initialization between (-2, 2) failed after 100 attempts.
+```
+:::
+
+With `cmdstanr` the last line reads `Chain 1 finished unexpectedly!` instead.
+:::
+
+::: {.column width="50%"}
+**The fix:** start every coefficient at 0, plus a little noise.
+
+::: {.small}
+```{r}
+#| label: init-helper
+#| eval: false
+#| code-fold: false
+
+# One list per chain: every coefficient at 0, plus noise.
+init_near_zero <- function(n_coef, chains = 4) {
+  map(seq_len(chains), \(chain) list(b = rnorm(n_coef, 0, 0.1)))
+}
+```
+:::
+
+- At 0 the probability is **one half**: solid ground.
+- The **noise** keeps the chains apart, so R-hat still compares chains that started in different places.
+- `chains = 4, cores = 4` runs the four chains **in parallel**.
+
+::: {.small}
+::: {.callout-warning}
+**Count your chains.**
+`brms` can return only the chains that survived, so check that the `Draws` line of `summary()` says 4 chains.
+:::
+:::
+:::
+
+::::
+
+## Step 5: Fit the adjusted model {#sec-step5 .smaller}
+
+::: notes
+The first line centres the predictors, the columns of the card.
+One new word: family = bernoulli().
+Everything else is the week 10 call: 0 + Intercept keeps the intercept at the centring point, then a seed and a file.
+The prior is one line: with 0 + Intercept the intercept is a coefficient of class b too, so class = "b" gives every coefficient N(0, 1).
+New: four chains in parallel, each started near 0, as on the previous slide.
+Five coefficients, so init_near_zero(5).
+:::
+
+::: {.small}
+```{r}
+#| label: fit-adjusted
+#| output: false
+#| code-fold: false
+
+turnout <- turnout |>
+  mutate(pol5 = pol_interest - 5, edu13 = education - 13, inc25 = income - 2.5)
+
+set.seed(2026)
+fit_adjusted <- brm(
+  voted ~ 0 + Intercept + pol5 + edu13 + inc25 + woman,
+  data = turnout,
+  family = bernoulli(), # logit link by default
+  prior = prior(normal(0, 1), class = "b"), # every coefficient, intercept included
+  chains = 4,
+  cores = 4, # the four chains in parallel
+  init = init_near_zero(5), # five coefficients, each near 0
+  seed = 2026,
+  refresh = 0,
+  file = here("website", "slides", "data", "week11-fit-adjusted"),
+  file_refit = "on_change"
+)
+```
+:::
+
+## Step 5: The naive and the probit model {#sec-step5-others .smaller}
+
+::: notes
+Same data and the same prior, only the formula or the link changes.
+The naive model has two coefficients, so init_near_zero(2).
+The LOO criterion is stored with each fit for step 7.
+:::
+
+::: {.small}
+```{r}
+#| label: fit-others
+#| output: false
+#| code-fold: false
+
+set.seed(2026)
+fit_naive <- brm(
+  voted ~ 0 + Intercept + pol5,
+  data = turnout,
+  family = bernoulli(),
+  prior = prior(normal(0, 1), class = "b"),
+  chains = 4,
+  cores = 4,
+  init = init_near_zero(2),
+  seed = 2026,
+  refresh = 0,
+  file = here("website", "slides", "data", "week11-fit-naive"),
+  file_refit = "on_change"
+)
+
+set.seed(2026)
+fit_probit <- brm(
+  voted ~ 0 + Intercept + pol5 + edu13 + inc25 + woman,
+  data = turnout,
+  family = bernoulli(link = "probit"),
+  prior = prior(normal(0, 1), class = "b"),
+  chains = 4,
+  cores = 4,
+  init = init_near_zero(5),
+  seed = 2026,
+  refresh = 0,
+  file = here("website", "slides", "data", "week11-fit-probit"),
+  file_refit = "on_change"
+)
+```
+:::
+
+## Step 5: Two things for the homework {#sec-step5-homework .smaller}
+
+::: notes
+Thirty seconds, read both callouts out.
+The homework fits probit models on almost 24,000 people, with predictors on their raw scales.
+:::
+
+::: {.callout-note}
+**Without `0 + Intercept`, `brms` keeps the intercept apart from the other coefficients.**
+Then add `Intercept = rnorm(1, 0, 0.1)` to each list in `init_near_zero()`, next to `b`.
+:::
+
+::: {.callout-tip}
+**Parallel chains that never start in Positron on Windows?**
+With `rstan`, run `Sys.setenv(RSTUDIO = 1)` once before `brm()`.
+It only helps the parallel workers launch, and changes nothing about the model.
+:::
+
+```{r}
+#| label: add-loo
+#| include: false
+
+fit_naive <- add_criterion(fit_naive, "loo")
+fit_adjusted <- add_criterion(fit_adjusted, "loo")
+fit_probit <- add_criterion(fit_probit, "loo")
+```
+
+## Step 6a: MCMC diagnostics {#sec-step6a .smaller}
+
+```{r}
+#| label: diagnostics-numbers
+#| include: false
+
+all_fits <- list(fit_naive, fit_adjusted, fit_probit)
+draw_checks <- map(all_fits, \(fit) {
+  posterior::summarise_draws(fit, "rhat", "ess_bulk", "ess_tail") |>
+    filter(str_starts(variable, "b_"))
+}) |>
+  bind_rows()
+max_rhat <- max(draw_checks$rhat)
+min_ess <- min(draw_checks$ess_bulk, draw_checks$ess_tail)
+n_divergent <- map_dbl(all_fits, \(fit) {
+  nuts_params(fit) |> filter(Parameter == "divergent__") |> pull(Value) |> sum()
+}) |>
+  sum()
+```
+
+::: notes
+Week 7's rules, unchanged by the new likelihood.
+Trace plots: the four chains overlap and wander around the same region.
+In the summary, read only the last three columns for now.
+Note what is missing: no sigma row.
+If behind, show the trace plot and read the sentence at the bottom.
+:::
+
+:::: {.columns}
+
+::: {.column width="40%"}
+```{r}
+#| label: fig-trace
+#| fig-cap: "Trace plots for the adjusted model, four chains per parameter. The chains
+#|   overlap and wander around the same region."
+#| fig-height: 4.2
+#| fig-width: 4.4
+#| dpi: 500
+
+mcmc_plot(fit_adjusted, type = "trace", facet_args = list(ncol = 2)) +
+  scale_colour_manual(values = chain_cols) +
+  theme_classic() +
+  theme(legend.position = "none", strip.text = element_text(size = 7))
+```
+:::
+
+::: {.column width="60%"}
+::: {.xsmall}
+```{r}
+#| label: summary-diagnostics
+#| code-fold: false
+
+summary(fit_adjusted)
+```
+:::
+
+Across all three models: largest R-hat `r sprintf("%.3f", max_rhat)`, smallest ESS `r round(min_ess)`, `r n_divergent` divergent transitions, so **no evidence of non-convergence**.
+:::
+
+::::
+
+## Step 6b: Posterior predictive check {#sec-step6b .smaller}
+
+```{r}
+#| label: ppc-grouped
+#| include: false
+
+# Turnout per education band: observed, and in 500 datasets generated by each model.
+edu_band <- cut(
+  turnout$education,
+  breaks = c(7, 10, 12, 14, 16, 20),
+  labels = c("8 to 10", "11 to 12", "13 to 14", "15 to 16", "17 to 20")
+)
+band_rates <- function(yrep, model) {
+  map(levels(edu_band), \(b) {
+    rates <- rowMeans(yrep[, edu_band == b])
+    tibble(
+      band = b,
+      model = model,
+      lo = quantile(rates, 0.05),
+      mid = median(rates),
+      hi = quantile(rates, 0.95)
+    )
+  }) |>
+    bind_rows()
+}
+set.seed(2026)
+ppc_bands <- bind_rows(
+  band_rates(posterior_predict(fit_naive, ndraws = 500), "Naive"),
+  band_rates(posterior_predict(fit_adjusted, ndraws = 500), "Adjusted")
+) |>
+  mutate(
+    band = factor(band, levels = levels(edu_band)),
+    model = fct_inorder(model)
+  )
+observed_bands <- tibble(band = edu_band, voted = turnout$voted) |>
+  group_by(band) |>
+  summarise(rate = mean(voted))
+```
+
+::: notes
+Ask the question before pointing at anything.
+Left: both models reproduce the share of voters, and that is no achievement.
+Any model with an intercept gets the overall share right, because the intercept is fitted to it.
+So check a feature the model is meant to capture.
+Right: turnout per education band.
+The naive model sees education only through interest, so its gradient is too flat: too high for the least educated, too low for the most educated.
+The adjusted model follows the data.
+:::
+
+:::: {.columns}
+
+::: {.column width="40%"}
+```{r}
+#| label: fig-ppc-bars
+#| fig-cap: "Posterior predictive check of the adjusted model. Bars are the observed counts
+#|   of 0 and 1, points and intervals the counts in datasets generated by the model."
+#| fig-height: 3.5
+#| fig-width: 4
+#| dpi: 500
+
+set.seed(2026)
+pp_check(fit_adjusted, type = "bars", ndraws = 500) +
+  theme_classic() +
+  labs(x = "Voted", title = "Too easy to pass")
+```
+:::
+
+::: {.column width="60%"}
+```{r}
+#| label: fig-ppc-education
+#| fig-cap: "Turnout per education band, observed (black) and in 500 datasets generated by
+#|   each model (90 percent intervals). The naive model's gradient is too flat: too high for
+#|   the least and too low for the most educated. The adjusted model follows the data."
+#| fig-height: 3.5
+#| fig-width: 6
+#| dpi: 500
+
+ggplot(ppc_bands, aes(x = band)) +
+  geom_pointrange(
+    aes(y = mid, ymin = lo, ymax = hi, colour = model),
+    position = position_dodge(width = 0.5)
+  ) +
+  geom_point(
+    data = observed_bands,
+    aes(y = rate),
+    size = 3,
+    shape = 4,
+    stroke = 1.5
+  ) +
+  scale_colour_manual(values = c(Naive = col_1, Adjusted = col_2)) +
+  scale_y_continuous(labels = scales::percent) +
+  theme_classic() +
+  labs(
+    x = "Years of education",
+    y = "Share who voted",
+    colour = NULL,
+    title = "A feature the model must capture"
+  )
+```
+:::
+
+::::
+
+## Step 6b: Confusion matrix and ROC {#sec-step6b-roc .smaller}
+
+```{r}
+#| label: classification-numbers
+#| include: false
+
+epred_naive <- posterior_epred(fit_naive)
+epred_adjusted <- posterior_epred(fit_adjusted)
+p_hat_naive <- colMeans(epred_naive)
+p_hat_adjusted <- colMeans(epred_adjusted)
+
+cm_adjusted <- classify(p_hat_adjusted, turnout$voted, 0.5)
+
+roc_curves <- map(seq(0, 1.01, by = 0.01), \(t) {
+  bind_rows(
+    classify(p_hat_naive, turnout$voted, t) |> mutate(model = "Naive"),
+    classify(p_hat_adjusted, turnout$voted, t) |> mutate(model = "Adjusted")
+  )
+}) |>
+  bind_rows() |>
+  mutate(fpr = 1 - specificity, model = fct_inorder(model)) |>
+  arrange(model, fpr, sensitivity)
+
+auc_naive <- round(auc(p_hat_naive, turnout$voted), 2)
+auc_adjusted <- round(auc(p_hat_adjusted, turnout$voted), 2)
+```
+
+::: notes
+Each person gets their posterior mean probability, then the toy-example logic, now on 1000 people.
+Read the matrix: the model catches most voters but fewer than half of the non-voters, because most people vote.
+ROC: the adjusted curve lies above the naive one everywhere, it ranks people better.
+Real discrimination, but far from perfect.
+If asked why the AUC has no interval: it depends only on how people are ranked, and the ranking hardly changes from one posterior draw to the next, so its posterior is almost a single value.
+:::
+
+:::: {.columns}
+
+::: {.column width="45%"}
+::: {.small}
+Predict "votes" at a posterior mean probability of at least 0.5:
+
+| | Predicted: no | Predicted: votes |
+|---|:-:|:-:|
+| **Did not vote** | `r cm_adjusted$tn` | `r cm_adjusted$fp` |
+| **Voted** | `r cm_adjusted$fn` | `r cm_adjusted$tp` |
+
+: Confusion matrix of the adjusted model at a threshold of 0.5, for all `r n_people` people. {#tbl-confusion}
+
+- **Sensitivity** `r round(cm_adjusted$sensitivity, 2)`: it catches most voters.
+- **Specificity** `r round(cm_adjusted$specificity, 2)`: it catches only some of the non-voters.
+- **AUC**: naive `r auc_naive`, adjusted **`r auc_adjusted`**.
+:::
+:::
+
+::: {.column width="55%"}
+```{r}
+#| label: fig-roc
+#| fig-cap: "ROC curves of the naive and the adjusted model, from each person's posterior mean
+#|   probability. The adjusted curve lies above the naive one, so it ranks voters above
+#|   non-voters more often. The point marks the threshold of 0.5 in the confusion matrix."
+#| fig-height: 3.5
+#| fig-width: 5
+#| dpi: 500
+
+ggplot(roc_curves, aes(x = fpr, y = sensitivity, colour = model)) +
+  geom_abline(linetype = "dashed", colour = "grey50") +
+  geom_path(linewidth = 1.2) +
+  geom_point(
+    data = mutate(cm_adjusted, fpr = 1 - specificity),
+    colour = col_2,
+    size = 4
+  ) +
+  scale_colour_manual(values = c(Naive = col_1, Adjusted = col_2)) +
+  coord_equal() +
+  theme_classic() +
+  labs(
+    x = "False positive rate (1 - specificity)",
+    y = "Sensitivity",
+    colour = NULL,
+    title = "The adjusted model ranks better"
+  )
+```
+:::
+
+::::
+
+# Step 7: Interpretation {#sec-step7}
+
+## Three models, one table {#sec-regression-table .smaller}
+
+```{r}
+#| label: tidy-helper
+#| include: false
+
+# The week 10 helper: posterior mean and 90 percent interval as text, plus LOOIC.
+tidy_model <- function(fit) {
+  looic <- fit$criteria$loo$estimates["looic", ]
+  tidy(fit, conf.level = 0.9) |>
+    mutate(
+      cell = sprintf("%.2f [%.2f, %.2f]", estimate, conf.low, conf.high)
+    ) |>
+    select(term, cell) |>
+    add_row(
+      term = "LOOIC",
+      cell = sprintf("%.1f (SE %.1f)", looic["Estimate"], looic["SE"])
+    )
+}
+```
+
+::: notes
+The week 10 helper, applied to three models, code folded.
+Interest row: the naive slope is far larger, because education and income are forks.
+Probit column: every coefficient is smaller, by about 1.6 to 1.7.
+That is the steeper curve, not a weaker association: coefficients from different links cannot be compared.
+LOOIC: the naive model is far behind, logit and probit are almost equal, next slide.
+:::
+
+::: {.small}
+```{r}
+#| label: tbl-regression
+#| tbl-cap: "Posterior means and 90 percent credible intervals, on the scale of each model's
+#|   link, from three models of turnout, 1000 people. The intercept is a man with interest 5,
+#|   13 years of education and 2500 EUR a month. LOOIC is lower for models that predict new
+#|   people better."
+
+list(Naive = fit_naive, Adjusted = fit_adjusted, Probit = fit_probit) |>
+  map(tidy_model) |>
+  bind_rows(.id = "model") |>
+  pivot_wider(names_from = model, values_from = cell) |>
+  mutate(
+    term = case_match(
+      term,
+      c("(Intercept)", "Intercept") ~ "Intercept",
+      "pol5" ~ "Political interest (per point)",
+      "edu13" ~ "Education (per year)",
+      "inc25" ~ "Income (per thousand EUR)",
+      "woman" ~ "Woman",
+      .default = term
+    )
+  ) |>
+  arrange(term == "LOOIC") |>
+  knitr::kable(
+    col.names = c("", "Naive (logit)", "Adjusted (logit)", "Adjusted (probit)")
+  )
+```
+:::
+
+. . .
+
+- **Interest** shrinks from naive to adjusted: education and income are forks, as @fig-dag said.
+- **Probit** coefficients are smaller throughout: a steeper curve, not a weaker association.
+
+## Reading a log-odds coefficient {#sec-reading-coefficient .smaller}
+
+```{r}
+#| label: coefficient-numbers
+#| include: false
+
+draws_adjusted <- as_draws_df(fit_adjusted)
+beta_interest <- q3(draws_adjusted$b_pol5)
+odds_ratio <- q3(exp(draws_adjusted$b_pol5))
+beta_quarter <- q3(100 * draws_adjusted$b_pol5 / 4, 1)
+beta_positive <- pct(mean(draws_adjusted$b_pol5 > 0))
+```
+
+::: notes
+Three readings of the same number, from safest to most tempting.
+Sign and interval: always fine.
+Odds ratio: fine, as long as you say odds.
+Divide by 4: an upper bound in percentage points, reached only where p is 0.5.
+None of them is the estimand, which is a change in probability, so we go there next.
+:::
+
+The interest slope in the adjusted model: **`r beta_interest[2]`** log-odds per point, 90 percent interval [`r beta_interest[1]`, `r beta_interest[3]`].
+
+. . .
+
+::: {.small}
+| Reading | Here | Safe? |
+|---|---|---|
+| **Sign** and interval | positive, `r beta_positive` percent of the posterior above 0 | Always |
+| **Odds ratio** $\exp(\beta_1)$ | the odds of voting are `r odds_ratio[2]` times as large per point [`r odds_ratio[1]`, `r odds_ratio[3]`] | Yes, if you say **odds** |
+| **Divide by 4** [@gelman2020regression] | at most `r beta_quarter[2]` percentage points per point | An **upper bound**, reached only at $p = 0.5$ |
+
+: Three ways to read the interest coefficient of the adjusted model, each computed from the posterior draws. {#tbl-coefficient-readings}
+:::
+
+. . .
+
+::: {.callout-important}
+**None of these is our estimand.**
+The estimand is a change in **probability**, and that change depends on where a person starts.
+So we compute it, for every posterior draw.
+:::
+
+## Comparing models with `loo_compare()` {#sec-loo-compare .smaller}
+
+```{r}
+#| label: loo-numbers
+#| include: false
+
+loo_table <- as_tibble(loo_compare(fit_naive, fit_adjusted, fit_probit))
+loo_name <- function(x) {
+  case_match(
+    x,
+    "fit_naive" ~ "the naive model",
+    "fit_adjusted" ~ "the adjusted logit model",
+    "fit_probit" ~ "the adjusted probit model"
+  )
+}
+best_model <- loo_name(loo_table$model[1])
+second_model <- loo_name(loo_table$model[2])
+diff_second <- abs(loo_table$elpd_diff[2])
+naive_row <- filter(loo_table, model == "fit_naive")
+diff_naive <- abs(naive_row$elpd_diff)
+se_naive <- naive_row$se_diff
+max_pareto_k <- max(map_dbl(all_fits, \(fit) {
+  max(fit$criteria$loo$diagnostics$pareto_k)
+}))
+```
+
+::: notes
+Read as in weeks 9 and 10: best model first, with a difference of zero.
+Logit and probit: a difference far below 4, a tie.
+The diag_diff column flags exactly that, a difference below 4, so it is a reading aid here, not a problem.
+Naive: far behind, many standard errors.
+Pareto k below 0.7, so the comparison can be trusted.
+Then the callout: LOO prefers the adjusted model because it predicts better, the DAG says why it is the right model for the estimand.
+:::
+
+::: {.small}
+```{r}
+#| label: loo-compare
+#| code-fold: false
+
+loo_compare(fit_naive, fit_adjusted, fit_probit)
+```
+:::
+
+. . .
+
+- **Logit against probit:** `r best_model` comes first, but `r second_model` is only `r round(diff_second, 1)` behind, far below 4, so **a tie**.
+- **Naive:** `r round(diff_naive, 1)` behind, `r round(diff_naive / se_naive)` standard errors, so **clearly worse**.
+- Largest Pareto $k$: `r sprintf("%.2f", max_pareto_k)`, below 0.7, so the approximation can be trusted.
+
+::: {.callout-important}
+**LOO ranks how well models predict, not whether their controls are right.**
+The forks in @fig-dag are why the adjusted model is the one for our estimand.
+:::
+
+## Three questions for a yes-or-no outcome {#sec-three-quantities .smaller}
+
+::: notes
+The week 8 table, translated.
+The expected value is now a probability.
+The predicted value is a 0 or a 1, so for one person it is a coin toss, and for a group it is a count.
+The marginal effect is no longer one number: it depends on where a person starts.
+Report all three, every time.
+:::
+
+::: {.small}
+| Quantity | The question it answers | From | Uncertainty about |
+|---|---|---|---|
+| **Expected value** | What is the **probability** that a person with these values votes? | `posterior_epred()` | the coefficients: **estimation** uncertainty |
+| **Predicted value** | **How many** of 100 new people with these values will vote? | `posterior_predict()` | the coefficients, plus who of them actually votes: **fundamental** uncertainty |
+| **Marginal effect** | By how many **percentage points** does that probability change with one more point of interest? | differences of `posterior_epred()` | the coefficients: **estimation** uncertainty |
+
+: The three quantities of interest of week 8, for a yes-or-no outcome. All three are on the probability or count scale, none on the log-odds scale. {#tbl-three-quantities}
+:::
+
+. . .
+
+::: {.callout-tip}
+**Report all three, every time.**
+For a binary outcome they also carry you off the log-odds scale, where no reader wants to stay.
+:::
+
+## Expected probabilities {#sec-expected .smaller}
+
+```{r}
+#| label: expected-numbers
+#| include: false
+
+grid <- expand_grid(
+  pol_interest = seq(0, 10, by = 0.25),
+  education = c(10, 16)
+) |>
+  mutate(
+    pol5 = pol_interest - 5,
+    edu13 = education - 13,
+    inc25 = 0,
+    woman = 0,
+    profile = factor(
+      if_else(education == 10, "10 years of education", "16 years of education")
+    )
+  )
+grid_logit <- posterior_epred(fit_adjusted, newdata = grid)
+grid_probit <- posterior_epred(fit_probit, newdata = grid)
+expected <- grid |>
+  mutate(
+    mid = apply(grid_logit, 2, median),
+    lo = apply(grid_logit, 2, quantile, probs = 0.05),
+    hi = apply(grid_logit, 2, quantile, probs = 0.95),
+    probit_mid = apply(grid_probit, 2, median)
+  )
+at_point <- function(x, edu) {
+  q3(grid_logit[, grid$pol_interest == x & grid$education == edu])
+}
+ep_low_2 <- pct(at_point(2, 10))
+ep_low_8 <- pct(at_point(8, 10))
+ep_high_2 <- pct(at_point(2, 16))
+ep_high_8 <- pct(at_point(8, 16))
+```
+
+::: notes
+The S-curve, now for real people.
+Two profiles, both men with average income, 10 against 16 years of education.
+Narrow bands: estimation uncertainty only.
+Dashed lines: the probit model, lying on top of the logit one, so the link did not matter.
+Point at the shapes: the 16-year curve is already near the ceiling, so it flattens, while the 10-year curve climbs steeply.
+Same coefficient, different change in probability: next two slides.
+:::
+
+:::: {.columns}
+
+::: {.column width="60%"}
+```{r}
+#| label: fig-expected
+#| fig-cap: "Expected probability of voting against political interest for a man with 2500
+#|   EUR a month and 10 or 16 years of education, from the adjusted logit model: posterior
+#|   median and 90 percent credible interval. The dashed lines are the probit model's medians,
+#|   which lie almost exactly on top."
+#| fig-height: 4
+#| fig-width: 6
+#| dpi: 500
+
+ggplot(expected, aes(x = pol_interest, colour = profile, fill = profile)) +
+  geom_ribbon(aes(ymin = lo, ymax = hi), alpha = 0.3, colour = NA) +
+  geom_line(aes(y = mid), linewidth = 1.1) +
+  geom_line(
+    aes(y = probit_mid),
+    linetype = "dashed",
+    linewidth = 0.8,
+    colour = "grey20"
+  ) +
+  scale_colour_manual(values = c(col_1, col_2)) +
+  scale_fill_manual(values = c(col_1, col_2)) +
+  scale_y_continuous(labels = scales::percent, limits = c(0, 1)) +
+  scale_x_continuous(breaks = seq(0, 10, by = 2)) +
+  theme_classic() +
+  theme(legend.position = "bottom") +
+  labs(
+    x = "Political interest",
+    y = "Probability of voting",
+    colour = NULL,
+    fill = NULL,
+    title = "Two S-curves, logit and probit agree"
+  )
+```
+:::
+
+::: {.column width="40%"}
+Expected probability of voting, 90 percent intervals:
+
+::: {.small}
+| Interest | 10 years | 16 years |
+|:-:|:-:|:-:|
+| 2 | **`r ep_low_2[2]`** [`r ep_low_2[1]`, `r ep_low_2[3]`] | **`r ep_high_2[2]`** [`r ep_high_2[1]`, `r ep_high_2[3]`] |
+| 8 | **`r ep_low_8[2]`** [`r ep_low_8[1]`, `r ep_low_8[3]`] | **`r ep_high_8[2]`** [`r ep_high_8[1]`, `r ep_high_8[3]`] |
+
+: Expected probability of voting in percent, for a man with 2500 EUR a month, by political interest and education. {#tbl-expected}
+:::
+
+From interest 2 to 8, the probability rises by **`r ep_low_8[2] - ep_low_2[2]` points** with 10 years of education, but by **`r ep_high_8[2] - ep_high_2[2]`** with 16.
+:::
+
+::::
+
+## Predicted values: 100 new people {#sec-predicted .smaller}
+
+```{r}
+#| label: predicted-numbers
+#| include: false
+
+new_people <- tibble(pol5 = -2, edu13 = -3, inc25 = 0, woman = 0) |>
+  slice(rep(1, 100))
+expected_count <- q3(
+  100 * posterior_epred(fit_adjusted, newdata = new_people)[, 1],
+  0
+)
+set.seed(2026)
+predicted_count <- rowSums(posterior_predict(
+  fit_adjusted,
+  newdata = new_people
+))
+predicted_q <- q3(predicted_count, 0)
+```
+
+::: notes
+One person is a 0 or a 1, so the useful prediction is for a group.
+A hundred men with interest 3, 10 years of education and 2500 EUR.
+Narrow bar: how many we expect to vote, uncertainty about the coefficients only.
+Histogram: how many actually vote in a new group of 100, adding who of them happens to vote.
+The Bernoulli is today's fundamental uncertainty, as sigma was in week 8.
+:::
+
+:::: {.columns}
+
+::: {.column width="60%"}
+```{r}
+#| label: fig-predicted
+#| fig-cap: "How many of 100 new men with political interest 3, 10 years of education and 2500
+#|   EUR a month vote, in 4000 posterior predictive draws (bars). The orange bar above is the
+#|   90 percent interval of the expected number, 100 times the expected probability. The
+#|   predicted counts spread wider, because who votes is itself random."
+#| fig-height: 3.8
+#| fig-width: 6
+#| dpi: 500
+
+ggplot(tibble(count = predicted_count), aes(x = count)) +
+  geom_histogram(binwidth = 1, fill = col_1, colour = "white") +
+  annotate(
+    "segment",
+    x = expected_count[1],
+    xend = expected_count[3],
+    y = -15,
+    yend = -15,
+    colour = col_2,
+    linewidth = 3
+  ) +
+  theme_classic() +
+  labs(
+    x = "Number who vote, out of 100",
+    y = "Posterior predictive draws",
+    title = "The average and the single group"
+  )
+```
+:::
+
+::: {.column width="40%"}
+100 new men with interest 3, 10 years of education and 2500 EUR a month:
+
+- **Expected** number of voters: `r expected_count[2]`, 90 percent interval [`r expected_count[1]`, `r expected_count[3]`].
+- **Predicted** number of voters: from **`r predicted_q[1]` to `r predicted_q[3]`**.
+
+The wider interval adds **fundamental uncertainty**: even with the coefficients known, who of them votes is a Bernoulli draw.
+:::
+
+::::
+
+## Marginal effects of interest {#sec-marginal .smaller}
+
+```{r}
+#| label: marginal-numbers
+#| include: false
+
+# Change in probability from one point of interest to the next, per draw.
+step_grid <- grid |>
+  filter(pol_interest %in% 0:10)
+step_epred <- posterior_epred(fit_adjusted, newdata = step_grid)
+marginal <- map(c(10, 16), \(edu) {
+  cols <- which(step_grid$education == edu)
+  diffs <- step_epred[, cols[-1]] - step_epred[, cols[-length(cols)]]
+  tibble(
+    from = 0:9,
+    profile = paste(edu, "years of education"),
+    mid = 100 * apply(diffs, 2, median),
+    lo = 100 * apply(diffs, 2, quantile, probs = 0.05),
+    hi = 100 * apply(diffs, 2, quantile, probs = 0.95)
+  )
+}) |>
+  bind_rows()
+
+# Average marginal effect: one more point of interest for everyone in the data.
+epred_plus <- posterior_epred(
+  fit_adjusted,
+  newdata = mutate(turnout, pol5 = pol5 + 1)
+)
+ame <- q3(100 * rowMeans(epred_plus - epred_adjusted), 1)
+```
+
+::: notes
+The new figure of the week.
+For every posterior draw, compute the probability at each interest level and take the difference to the next level.
+The effect is largest where the probability is near 0.5 and shrinks towards the ceiling.
+With 16 years of education people mostly vote anyway, so one more point of interest adds little.
+Callback to week 10: we put in no interaction, yet the effect of interest depends on education.
+On the probability scale, every predictor moderates every other, through the S-curve.
+The average marginal effect answers the estimand from step 1 in one number.
+:::
+
+:::: {.columns}
+
+::: {.column width="60%"}
+```{r}
+#| label: fig-marginal
+#| fig-cap: "The change in the probability of voting, in percentage points, from one point of
+#|   political interest to the next, for a man with 2500 EUR a month and 10 or 16 years of
+#|   education: posterior median and 90 percent interval. The effect is largest where the
+#|   probability is near one half and shrinks as it approaches the ceiling."
+#| fig-height: 3.7
+#| fig-width: 6
+#| dpi: 500
+
+ggplot(
+  marginal,
+  aes(x = from + 0.5, y = mid, ymin = lo, ymax = hi, colour = profile)
+) +
+  geom_hline(yintercept = 0, linetype = "dashed", colour = "grey50") +
+  geom_pointrange(position = position_dodge(width = 0.4)) +
+  scale_colour_manual(values = c(col_1, col_2)) +
+  scale_x_continuous(breaks = seq(0, 10, by = 2)) +
+  theme_classic() +
+  theme(legend.position = "bottom") +
+  labs(
+    x = "Political interest",
+    y = "Percentage points per point of interest",
+    colour = NULL,
+    title = "One coefficient, many marginal effects"
+  )
+```
+:::
+
+::: {.column width="40%"}
+::: {.small}
+- The same $\beta_1$ moves the probability **most near 0.5** and little near the ceiling.
+- No interaction term, and still the effect of interest **depends on education**: the S-curve does it.
+
+**Our estimand**, averaged over the `r n_people` people in the data: one more point of interest raises the probability of voting by **`r ame[2]` percentage points**, 90 percent interval [`r ame[1]`, `r ame[3]`].
+:::
+:::
+
+::::
+
+## Step 8: Limitations {#sec-step8 .smaller}
+
+::: notes
+Ask the room for one limitation before revealing.
+The in-sample point is the one most often missed: the model was fitted to these people, so it ranks them better than it would rank new ones.
+:::
+
+- **Synthetic data:** built so that the confounding is easy to see.
+- **In-sample classification:** the confusion matrix and ROC use the people the model was fitted to, so they flatter it.
+- **The threshold is a choice:** 0.5 is a convention, not a law.
+- **Straight lines on the log-odds scale:** the model assumes interest moves the log-odds by the same amount at every level.
+- **Self-reported turnout:** in real surveys, more people say they voted than did.
+- **Association, not cause:** interest and turnout may share causes we did not measure.
+
+. . .
+
+::: {.callout-note}
+**A link is a modelling choice like any other.**
+Logit and probit agreed here, as they usually do.
+A claim that rests on the choice between them is a fragile claim.
+:::
+
+# Wrap-up {#sec-wrap-up}
+
+## Learning goals: achieved? {#sec-goals-achieved .smaller}
+
+::: notes
+Walk down the table and ask for a show of hands on each goal.
+Flag goals 3 and 5 for the exam: priors checked by simulation, results reported as probabilities.
+:::
+
+::: {.xsmall}
+| # | Learning goal | Key answer | Where |
+|:-:|:-----|:---------|:---:|
+| 1 | Why a line fails, and the link | A straight line leaves (0, 1). The Bernoulli outcome and a logit link keep it inside, with one new line on the card | [One new line](#sec-model-card-new) |
+| 2 | Probabilities, odds and log-odds | A coefficient adds to the log-odds, its exponent multiplies the odds, and neither is a change in probability | [Log-odds](#sec-log-odds) |
+| 3 | Priors on the log-odds scale | Wide is not vague. Simulate from the priors and look at the probabilities | [Step 4](#sec-step4) |
+| 4 | Judging yes-or-no predictions | Sensitivity and specificity at one threshold, ROC and AUC across all of them | [Step 6b](#sec-step6b-roc) |
+| 5 | Report on the probability scale | Expected probabilities, predicted counts, and marginal effects that depend on where a person starts | [Marginal effect](#sec-marginal) |
+
+: The week 11 learning goals, each with its key answer and the part of the session that covers it. {#tbl-goals-achieved}
+:::
+
+## Homework and outlook {#sec-homework .smaller}
+
+- `hw-11`: the whole workflow for a yes-or-no outcome, the 2016 Brexit vote, with a **probit** link, due 9 December.
+  Linked from the Schedule.
+- A sample solution is published after the due date.
+
+::: {.callout-important}
+**Individual feedback is only available through the opt-in path.**
+To opt in, add an open-source `license.md` to your submission repo **and** mark your finished homework with a commit whose message is `final submission`.
+:::
+
+. . .
+
+**Next week:** no new method.
+We put the eight steps together once more, and walk through the take-home exam.
+
+## References {#sec-references .smaller}
+
+Generalised linear models, in the style of this course: @mcelreath2020rethinking-ch10 and @mcelreath2020rethinking-ch11.
+
+::: {#refs}
+:::
+
+# Appendix {#sec-appendix}
+
+## The Bernoulli likelihood {#sec-bernoulli-likelihood .smaller}
+
+::: notes
+Appendix slide, for those who want the likelihood written out.
+It is the globe toss of week 6 with one toss per person.
+:::
+
+For one person, the probability of what they did:
+
+$$
+P(y_i \mid p_i) = p_i^{\,y_i} \, (1 - p_i)^{1 - y_i}
+$$ {#eq-bernoulli-one}
+
+If they voted ($y_i = 1$) this is $p_i$, and if not, $1 - p_i$.
+
+. . .
+
+For everyone, assuming people vote independently of each other:
+
+$$
+\mathcal{L}(\alpha, \boldsymbol{\beta} \mid \mathbf{y}, \mathbf{X}) = \prod_{i=1}^{n} p_i^{\,y_i} \, (1 - p_i)^{1 - y_i}, \qquad \operatorname{logit}(p_i) = \alpha + \beta_1 x_i + \dots
+$$ {#eq-bernoulli-all}
+
+This is the binomial likelihood of week 6, with one toss per person and a probability of their own.
+
+## Priors on the probit scale {#sec-probit-priors .smaller}
+
+```{r}
+#| label: probit-prior-numbers
+#| include: false
+
+logit_range <- pct(plogis(qnorm(c(0.025, 0.975))))
+probit_range <- pct(pnorm(qnorm(c(0.025, 0.975))), 1)
+```
+
+::: notes
+Appendix slide, for the homework, which uses probit.
+The neat fact: a standard normal pushed through the standard normal CDF is exactly uniform.
+:::
+
+Both of today's models put $\mathcal{N}(0, 1)$ on every coefficient, but the same numbers mean something different on each scale.
+The probit curve is steeper by a factor of about **1.6**, so on the probit scale $\mathcal{N}(0, 1)$ is about as generous as $\mathcal{N}(0, 1.6)$ on the logit scale.
+
+::: {.small}
+| Intercept prior | Implied probability for a typical man | 95 percent range |
+|---|---|---|
+| $\mathcal{N}(0, 1)$, logit | a hump around 50 percent | `r logit_range[1]` to `r logit_range[2]` percent |
+| $\mathcal{N}(0, 1)$, probit | **exactly flat** between 0 and 1 | `r probit_range[1]` to `r probit_range[2]` percent |
+
+: The same N(0, 1) intercept prior under the two links. Under probit, the prior on the probability is uniform, because a standard normal pushed through the standard normal distribution function is uniform. {#tbl-probit-priors}
+:::
+
+. . .
+
+::: {.callout-tip}
+**Check a probit prior the same way.**
+Simulate from it, push the draws through $\Phi$ with `pnorm()`, and look at the probabilities, as at step 4.
+:::

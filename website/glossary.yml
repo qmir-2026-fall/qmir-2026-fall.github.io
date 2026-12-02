@@ -1667,3 +1667,98 @@
   docs:
     url: "https://mc-stan.org/loo/"
     label: "loo package documentation"
+
+# --- Week 11: Binary outcomes ------------------------------------------------
+
+- term: "Generalised linear model"
+  week: 11
+  tags: [regression, model]
+  def: |
+    A regression model whose outcome distribution is chosen to fit the data, connected to the linear predictor by a [link function](#gl-link-function).
+    The linear regression of weeks 8 to 10 is the special case with a normal outcome and the identity link.
+  see: [gl-bernoulli-distribution]
+
+- term: "Link function"
+  week: 11
+  tags: [regression, model]
+  def: |
+    The function that connects the parameter of the outcome distribution to the linear predictor, such as $\operatorname{logit}(p_i) = \alpha + \beta x_i$.
+    It lets the linear predictor take any value while the parameter stays in its allowed range, for a probability between 0 and 1.
+  see: [gl-log-odds-logit, gl-probit]
+
+- term: "Bernoulli distribution"
+  week: 11
+  tags: [probability, model]
+  def: |
+    The distribution of a single yes-or-no outcome, 1 with probability $p$ and 0 otherwise.
+    It is the [binomial distribution](#gl-binomial-distribution) with a single trial, and its variance $p(1 - p)$ follows from $p$, so it has no separate spread parameter.
+
+- term: "Odds and odds ratio"
+  week: 11
+  tags: [probability, interpretation]
+  def: |
+    The odds of an event are its probability divided by the probability that it does not happen, $p / (1 - p)$, so a probability of 0.75 is odds of 3.
+    In a logit model, $\exp(\beta)$ is an odds ratio: the factor by which the odds change per unit of the predictor, which is not a change in probability.
+
+- term: "Log-odds (logit)"
+  week: 11
+  tags: [probability, regression]
+  def: |
+    The logarithm of the [odds](#gl-odds-and-odds-ratio), $\log(p / (1 - p))$, which turns a probability between 0 and 1 into any number, with 0.5 at 0.
+    Logistic regression uses it as its [link function](#gl-link-function), so its coefficients and priors live on this scale.
+  see: [gl-prior]
+
+- term: "Probit"
+  week: 11
+  tags: [regression, model]
+  def: |
+    A [link function](#gl-link-function) that uses the inverse of the cumulative standard normal distribution, $\Phi^{-1}(p_i) = \alpha + \beta x_i$.
+    It gives almost the same probabilities as the logit link, with coefficients about 1.6 times smaller.
+  docs:
+    url: "https://paulbuerkner.com/brms/reference/brmsfamily.html"
+    label: "brms families and links"
+
+- term: "Classification threshold"
+  week: 11
+  tags: [diagnostics, interpretation]
+  def: |
+    The probability above which a model's prediction for a yes-or-no outcome is counted as a yes.
+    0.5 is a convention, and moving it trades [sensitivity against specificity](#gl-sensitivity-and-specificity).
+
+- term: "Confusion matrix"
+  week: 11
+  tags: [diagnostics]
+  def: |
+    A two-by-two table of what happened against what a model predicted at a [classification threshold](#gl-classification-threshold): true positives, false positives, true negatives and false negatives.
+  see: [gl-sensitivity-and-specificity]
+
+- term: "Sensitivity and specificity"
+  week: 11
+  tags: [diagnostics]
+  def: |
+    Sensitivity is the share of actual yeses that a model predicts as yes, specificity the share of actual noes it predicts as no.
+    Reported together, they show what accuracy alone hides when one outcome is much more common than the other.
+  see: [gl-confusion-matrix, gl-roc-curve]
+
+- term: "ROC curve"
+  week: 11
+  tags: [diagnostics]
+  def: |
+    A plot of sensitivity against the false positive rate (1 minus specificity) at every [classification threshold](#gl-classification-threshold) at once.
+    A curve close to the top left ranks yeses above noes well, and the diagonal is a model that guesses.
+  see: [gl-auc]
+
+- term: "AUC"
+  week: 11
+  tags: [diagnostics]
+  def: |
+    The area under the [ROC curve](#gl-roc-curve), equal to the share of pairs of one yes and one no in which the yes gets the higher predicted probability.
+    0.5 is a coin flip and 1 a perfect ranking.
+
+- term: "Initial values"
+  week: 11
+  tags: [mcmc]
+  def: |
+    The values of the parameters at which each [chain](#gl-chain) starts sampling.
+    Stan draws them at random between $-2$ and $2$ by default, which can fail when a predictor is on a large raw scale, because the log-likelihood at the start is $-\infty$.
+    Starting every coefficient at 0 plus a little noise avoids this and keeps the chains apart, so [R-hat](#gl-r-hat) still compares chains that began in different places.
