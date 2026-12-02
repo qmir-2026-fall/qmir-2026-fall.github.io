@@ -1,0 +1,144 @@
+---
+title: "Homework 11: Brexit, identity and the binary vote"
+author: "Your name"
+date: last-modified
+date-format: MMMM D, YYYY
+format:
+  pdf:
+    toc: true
+    toc-depth: 2
+    number-sections: true
+bibliography: references.bib
+execute:
+  echo: true
+  message: false
+  warning: false
+---
+
+<!-- STUDENT-FACING STARTER. No solution content here. Files named solution.* are stripped on
+     release, but this file ships as-is, so keep it clean.
+
+     As minimal as hw-10: the setting, the task, and only a heading per workflow step.
+     Students decide what each step needs, from the week 10 and 11 slides and their earlier
+     homework. The last homework before the exam. -->
+
+```{r}
+#| label: setup
+
+start_time <- Sys.time()
+
+library(tidyverse) # wrangling and visualization
+library(here) # project-root-relative paths
+library(brms) # Bayesian regression via Stan
+library(broom.mixed) # tidy model output
+
+# Shared course palette, the same as on the slides.
+col_1 <- "steelblue"
+col_2 <- "#E07B39"
+col_3 <- "#7B3F9E"
+col_4 <- "goldenrod3"
+chain_cols <- c(col_1, col_2, col_3, col_4)
+
+set.seed(2026)
+```
+
+# The setting {#sec-setting}
+
+On 23 June 2016, the United Kingdom voted by 52 to 48 percent to leave the European Union.
+The vote was about trade and sovereignty, but also about who people feel they are.
+Voters with a strong sense of British identity may have experienced EU membership as a constraint on national self-determination, which would make Leave the choice consistent with their identity.
+
+The file `data/BrexitVote.csv` holds a survey of 23,914 British voters analysed by @hobolt2016brexit ([doi:10.1080/13501763.2016.1225785](https://doi.org/10.1080/13501763.2016.1225785)).
+Its columns are separated by semicolons, and @tbl-variables describes them.
+
+| Variable | Description |
+|---|---|
+| `LeaveVote` | Voted Leave in the referendum: 1 = Leave, 0 = Remain, the outcome |
+| `BritishIdentity` | Attachment to Great Britain, from 1 (none) to 7 (strong) |
+| `EuropeanIdentity` | Attachment to the European Union, from 1 (none) to 7 (strong) |
+| `EnglishIdentity` | Attachment to England, from 1 (none) to 7 (strong) |
+| `edlevel` | Level of education, from 0 (none) to 5 (PhD) |
+| `age` | Age in years |
+| `hhincome` | Household income per year, in eight brackets from 1 (lowest) to 8 (highest) |
+| `econPersonalRetro1` | Assessment of one's own economic situation over the past year, from 1 to 5 |
+| `female` | 1 = female, 0 = male |
+| `gender` | The same information coded 1 = male, 2 = female |
+
+: The variables in `BrexitVote.csv`. {#tbl-variables}
+
+Two hypotheses:
+
+- **H1:** Stronger British identity is associated with a higher probability of voting Leave.
+- **H2:** That association is stronger among men than among women.
+
+H2 builds on research finding that men score higher on measures of national attachment and translate it more readily into exclusionary political preferences.
+
+```{r}
+#| label: load-data
+
+brexit <- read_delim(here("data", "BrexitVote.csv"), delim = ";")
+```
+
+# Your task {#sec-task}
+
+Run all eight steps of the workflow for **two models** of `LeaveVote`, both with a **probit** link:
+
+1. an **additive** model: British identity, with European identity, education, age, household income and gender as controls,
+2. an **interaction** model: the same, plus the interaction of British identity and gender.
+
+As in hw-10, the steps below carry only a heading, and you decide what each step needs.
+Choose your priors yourself and defend them.
+In step 6, judge the predictions with a confusion matrix and a ROC curve as well.
+In step 7, answer H1 and H2 on the probability scale, with a figure of predicted probabilities by gender, and compare the two models with `loo_compare()`.
+
+::: {.callout-important}
+**This is the last homework before the exam, and it has the shape of the exam.**
+Every figure and every table needs a label and a caption a reader understands without the text.
+Use AI tools to check your understanding, not to write your answers.
+:::
+
+::: {.callout-note}
+**This will take a while.**
+With almost 24,000 respondents, fitting one model can take half an hour or longer, so do not be shocked when it does.
+Save each fit with the `file =` argument of `brm()` (week 10, appendix), so a model samples only once, and start early.
+:::
+
+# Step 1: Estimand {#sec-step1}
+
+# Step 2: Data summary {#sec-step2}
+
+# Step 3: Formal model {#sec-step3}
+
+# Step 4: Prior predictive check {#sec-step4}
+
+# Step 5: Fit {#sec-step5}
+
+# Step 6: Diagnostics and posterior predictive check {#sec-step6}
+
+# Step 7: Interpretation {#sec-step7}
+
+# Step 8: Limitations {#sec-step8}
+
+# References {#sec-references .unnumbered}
+
+::: {#refs}
+:::
+
+# Session info and execution time {#sec-session .unnumbered}
+
+```{r}
+#| label: session-info
+
+sessionInfo()
+```
+
+```{r}
+#| label: exec-time
+
+end_time <- Sys.time()
+cat(
+  "Total execution time:",
+  round(difftime(end_time, start_time, units = "mins"), 1),
+  "minutes\n"
+)
+```

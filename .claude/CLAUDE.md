@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Last modified: 2026-11-25
+Last modified: 2026-12-02
 
 This is the entry point. It holds only what every task needs. The detail lives in the
 context files indexed below, and you should open those only when a task needs them.
@@ -16,7 +16,7 @@ dates, thresholds, the week plan) live in `course.yml` and nowhere else.
 - **This repo is PUBLIC** (FOSS course materials): `qmir-2026-fall/qmir-2026-fall.github.io`.
 - **`solutions/`** is a **private submodule** holding every sample solution and the whole exam.
 
-## Status (as of 2026-11-25)
+## Status (as of 2026-12-02)
 
 - Weeks 1 to 10 are live (`website/slides/week01.qmd` to `week10.qmd`). Week 10 covers
   interactions (dummy coding, a moderation DAG, four models compared with LOO, a
@@ -26,10 +26,17 @@ dates, thresholds, the week plan) live in `course.yml` and nowhere else.
   starters give only a heading per workflow step.
 - The multilevel session was dropped on 2026-11-11 after 4 Nov was cancelled. Synthesis is now
   week 12, and homework runs from week 2 to week 11 (10 in all).
-- Weeks 11 and 12 and homework 11 are **staged**: spring material ported verbatim to
-  `website/slides/_weekNN.qmd` and `homework/_import/hw-NN/`, not yet converted to the style
-  guide. Their bridges to a "week 12 multilevel" session and the `_import` dates are stale and
-  get fixed on conversion. How a staged week goes live is in `workflow.md`.
+- The week 11 deck is **converted but not yet published** (`website/slides/week11.qmd`, drafted
+  2026-12-02): link functions, logit and probit, priors on the log-odds scale with an OJS
+  dashboard (`website/apps/logit-priors.qmd`), confusion matrix and ROC at step 6b, and three
+  turnout models (naive, adjusted, probit) reported on the probability scale. Its fits run four
+  parallel chains started near zero (`init_near_zero()`), which the deck explains because the
+  Brexit homework fails to initialise with random starts on raw-scale predictors.
+- Homework 11 is **prepared but not released** (`homework/hw-11/`, Brexit survey, two probit
+  models, due 9 Dec). It has no sample solution yet (`solutions/hw-11/` is still the spring one).
+- Week 12 is **staged**: spring material ported verbatim to `website/slides/_week12.qmd`, not
+  yet converted to the style guide. Its multilevel bridge is stale and gets fixed on
+  conversion. How a staged week goes live is in `workflow.md`.
 
 ## Golden rules
 

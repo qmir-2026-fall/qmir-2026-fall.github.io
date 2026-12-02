@@ -1,0 +1,12 @@
+# Homework metadata, read by automation (release, tracking, feedback).
+# Released on the week 11 session date, due with the usual +7 day offset from course.yml.
+slug: hw-11
+week: "11"
+title: "Homework 11: Brexit, identity and the binary vote"
+released: 2026-12-02
+due: 2026-12-09
+# All eight workflow steps, for an additive and an interaction probit model, compared with LOO.
+# The last homework before the exam.
+steps: [1, 2, 3, 4, 5, 6, 7, 8]
+data:
+  - BrexitVote.csv
