@@ -443,6 +443,11 @@ Storing a value in an <a href="#gl-object">object</a> under a name with <code>&l
 Documentation: <a href="https://search.r-project.org/R/refmans/base/html/assignOps.html">R documentation: assignment operators</a>
 <span class="glossary-tag glossary-block">Week 3</span> <span class="glossary-tag glossary-block">Scientific programming fundamentals</span> <span class="glossary-tag">r</span>
 </dd>
+<dt><span id="gl-auc">AUC</span></dt>
+<dd>
+The area under the <a href="#gl-roc-curve">ROC curve</a>, equal to the share of pairs of one yes and one no in which the yes gets the higher predicted probability. 0.5 is a coin flip and 1 a perfect ranking.
+<span class="glossary-tag glossary-block">Week 11</span> <span class="glossary-tag glossary-block">Applied modelling</span> <span class="glossary-tag">diagnostics</span>
+</dd>
 </dl>
 </section>
 <section id="sec-glossary-b" class="level2">
@@ -469,6 +474,11 @@ The rule that turns a <a href="#gl-prior">prior</a> into a <a href="#gl-posterio
 <dd>
 Learning from data one piece at a time: today’s <a href="#gl-posterior">posterior</a> becomes tomorrow’s <a href="#gl-prior">prior</a>. Updating observation by observation gives exactly the same posterior as using all the data at once, and with enough data every prior that rules nothing out is pulled towards the truth.
 <span class="glossary-tag glossary-block">Week 6</span> <span class="glossary-tag glossary-block">The logic of Bayesian inference</span> <span class="glossary-tag">probability</span> <span class="glossary-tag">model</span>
+</dd>
+<dt><span id="gl-bernoulli-distribution">Bernoulli distribution</span></dt>
+<dd>
+The distribution of a single yes-or-no outcome, 1 with probability <span class="math inline">\(p\)</span> and 0 otherwise. It is the <a href="#gl-binomial-distribution">binomial distribution</a> with a single trial, and its variance <span class="math inline">\(p(1 - p)\)</span> follows from <span class="math inline">\(p\)</span>, so it has no separate spread parameter.
+<span class="glossary-tag glossary-block">Week 11</span> <span class="glossary-tag glossary-block">Applied modelling</span> <span class="glossary-tag">probability</span> <span class="glossary-tag">model</span>
 </dd>
 <dt><span id="gl-beta-distribution">Beta distribution</span></dt>
 <dd>
@@ -531,6 +541,11 @@ See also: <a href="#gl-graphical-perception">Graphical perception</a>.
 A map that colours each area, such as a country, by the value of a variable. The values usually arrive through a <a href="#gl-join">join</a> by name, so an area without a match shows up empty, which looks like missing data but may be a spelling difference.
 See also: <a href="#gl-simple-features">Simple features</a>.
 <span class="glossary-tag glossary-block">Week 5</span> <span class="glossary-tag glossary-block">Scientific programming fundamentals</span> <span class="glossary-tag">data</span>
+</dd>
+<dt><span id="gl-classification-threshold">Classification threshold</span></dt>
+<dd>
+The probability above which a model’s prediction for a yes-or-no outcome is counted as a yes. 0.5 is a convention, and moving it trades <a href="#gl-sensitivity-and-specificity">sensitivity against specificity</a>.
+<span class="glossary-tag glossary-block">Week 11</span> <span class="glossary-tag glossary-block">Applied modelling</span> <span class="glossary-tag">diagnostics</span> <span class="glossary-tag">interpretation</span>
 </dd>
 <dt><span id="gl-clone">Clone</span></dt>
 <dd>
@@ -622,6 +637,12 @@ The probability of one thing given that another holds, written <span class="math
 <dd>
 A common cause of a predictor and the outcome, the middle of a fork in a <a href="#gl-directed-acyclic-graph-dag">DAG</a>. Leaving it out credits its influence to the predictor, so it belongs among the controls.
 <span class="glossary-tag glossary-block">Week 9</span> <span class="glossary-tag glossary-block">Applied modelling</span> <span class="glossary-tag">model</span> <span class="glossary-tag">regression</span>
+</dd>
+<dt><span id="gl-confusion-matrix">Confusion matrix</span></dt>
+<dd>
+A two-by-two table of what happened against what a model predicted at a <a href="#gl-classification-threshold">classification threshold</a>: true positives, false positives, true negatives and false negatives.
+See also: <a href="#gl-sensitivity-and-specificity">Sensitivity and specificity</a>.
+<span class="glossary-tag glossary-block">Week 11</span> <span class="glossary-tag glossary-block">Applied modelling</span> <span class="glossary-tag">diagnostics</span>
 </dd>
 <dt><span id="gl-console">Console</span></dt>
 <dd>
@@ -832,6 +853,12 @@ Documentation: <a href="https://cran.r-project.org/doc/manuals/r-release/R-intro
 <section id="sec-glossary-g" class="level2">
 <h2 class="anchored" data-anchor-id="sec-glossary-g">G</h2>
 <dl>
+<dt><span id="gl-generalised-linear-model">Generalised linear model</span></dt>
+<dd>
+A regression model whose outcome distribution is chosen to fit the data, connected to the linear predictor by a <a href="#gl-link-function">link function</a>. The linear regression of weeks 8 to 10 is the special case with a normal outcome and the identity link.
+See also: <a href="#gl-bernoulli-distribution">Bernoulli distribution</a>.
+<span class="glossary-tag glossary-block">Week 11</span> <span class="glossary-tag glossary-block">Applied modelling</span> <span class="glossary-tag">regression</span> <span class="glossary-tag">model</span>
+</dd>
 <dt><span id="gl-geom">Geom</span></dt>
 <dd>
 The kind of mark that represents the data in a plot, such as points, lines, bars or boxes, added as a <code>geom_*()</code> layer. Several geoms can be stacked on the same <a href="#gl-aesthetic-mapping">aesthetic mappings</a>, for example points with a line through them.
@@ -911,6 +938,11 @@ Documentation: <a href="https://search.r-project.org/R/refmans/base/html/Extract
 Learning from data: using what we have observed to say something about what we have not. Measuring two variables to learn about their association, or sampling people to learn about a population, are both inference.
 See also: <a href="#gl-estimand">Estimand</a>, <a href="#gl-signal-and-noise">Signal and noise</a>.
 <span class="glossary-tag glossary-block">Week 1</span> <span class="glossary-tag glossary-block">Orientation</span> <span class="glossary-tag">probability</span> <span class="glossary-tag">interpretation</span>
+</dd>
+<dt><span id="gl-initial-values">Initial values</span></dt>
+<dd>
+The values of the parameters at which each <a href="#gl-chain">chain</a> starts sampling. Stan draws them at random between <span class="math inline">\(-2\)</span> and <span class="math inline">\(2\)</span> by default, which can fail when a predictor is on a large raw scale, because the log-likelihood at the start is <span class="math inline">\(-\infty\)</span>. Starting every coefficient at 0 plus a little noise avoids this and keeps the chains apart, so <a href="#gl-r-hat">R-hat</a> still compares chains that began in different places.
+<span class="glossary-tag glossary-block">Week 11</span> <span class="glossary-tag glossary-block">Applied modelling</span> <span class="glossary-tag">mcmc</span>
 </dd>
 <dt><span id="gl-inline-code">Inline code</span></dt>
 <dd>
@@ -996,6 +1028,12 @@ See also: <a href="#gl-bayes-theorem">Bayes’ theorem</a>.
 A chart that connects points in the order of the x axis, the natural choice for change over time. With several units, such as countries, each needs its own line through a grouping variable, and <a href="#gl-small-multiples">small multiples</a> keep many lines readable.
 <span class="glossary-tag glossary-block">Week 5</span> <span class="glossary-tag glossary-block">Scientific programming fundamentals</span> <span class="glossary-tag">data</span>
 </dd>
+<dt><span id="gl-link-function">Link function</span></dt>
+<dd>
+The function that connects the parameter of the outcome distribution to the linear predictor, such as <span class="math inline">\(\operatorname{logit}(p_i) = \alpha + \beta x_i\)</span>. It lets the linear predictor take any value while the parameter stays in its allowed range, for a probability between 0 and 1.
+See also: <a href="#gl-log-odds-logit">Log-odds (logit)</a>, <a href="#gl-probit">Probit</a>.
+<span class="glossary-tag glossary-block">Week 11</span> <span class="glossary-tag glossary-block">Applied modelling</span> <span class="glossary-tag">regression</span> <span class="glossary-tag">model</span>
+</dd>
 <dt><span id="gl-list">List</span></dt>
 <dd>
 R’s flexible container, created with <code>list()</code>, which can hold anything, including other lists. You will rarely build one yourself, but every fitted model in this course comes back as one.
@@ -1017,6 +1055,12 @@ The copy of a repository on your own computer, where you edit files and make com
 An axis on which equal distances multiply the value instead of adding to it, so the steps from 1,000 to 10,000 and from 10,000 to 100,000 are equally long. It spreads out a <a href="#gl-skewed-distribution">right-skewed</a> variable such as income, where an extra dollar matters more to the poor than to the rich.
 See also: <a href="#gl-scale">Scale</a>.
 <span class="glossary-tag glossary-block">Week 5</span> <span class="glossary-tag glossary-block">Scientific programming fundamentals</span> <span class="glossary-tag">data</span>
+</dd>
+<dt><span id="gl-log-odds-logit">Log-odds (logit)</span></dt>
+<dd>
+The logarithm of the <a href="#gl-odds-and-odds-ratio">odds</a>, <span class="math inline">\(\log(p / (1 - p))\)</span>, which turns a probability between 0 and 1 into any number, with 0.5 at 0. Logistic regression uses it as its <a href="#gl-link-function">link function</a>, so its coefficients and priors live on this scale.
+See also: <a href="#gl-prior">Prior</a>.
+<span class="glossary-tag glossary-block">Week 11</span> <span class="glossary-tag glossary-block">Applied modelling</span> <span class="glossary-tag">probability</span> <span class="glossary-tag">regression</span>
 </dd>
 <dt><span id="gl-logical">Logical</span></dt>
 <dd>
@@ -1164,6 +1208,11 @@ Documentation: <a href="https://cran.r-project.org/doc/manuals/r-release/R-lang.
 One unit of what was measured, such as one country in one year. In <a href="#gl-tidy-data">tidy data</a> each observation has its own row.
 <span class="glossary-tag glossary-block">Week 3</span> <span class="glossary-tag glossary-block">Scientific programming fundamentals</span> <span class="glossary-tag">data</span>
 </dd>
+<dt><span id="gl-odds-and-odds-ratio">Odds and odds ratio</span></dt>
+<dd>
+The odds of an event are its probability divided by the probability that it does not happen, <span class="math inline">\(p / (1 - p)\)</span>, so a probability of 0.75 is odds of 3. In a logit model, <span class="math inline">\(\exp(\beta)\)</span> is an odds ratio: the factor by which the odds change per unit of the predictor, which is not a change in probability.
+<span class="glossary-tag glossary-block">Week 11</span> <span class="glossary-tag glossary-block">Applied modelling</span> <span class="glossary-tag">probability</span> <span class="glossary-tag">interpretation</span>
+</dd>
 <dt><span id="gl-one-sentence-per-line">One sentence per line</span></dt>
 <dd>
 Writing prose in a <code>.qmd</code> with each sentence on its own source line. The rendered document looks the same, but the <a href="#gl-diff">diff</a> can now show a change sentence by sentence.
@@ -1270,6 +1319,12 @@ A description of how plausible each possible value of a quantity is. For a conti
 The <a href="#gl-probability-distribution">probability distribution</a> of a discrete quantity, such as a count, which gives every possible value its own probability. The probabilities of all values add up to 1, unlike a <a href="#gl-probability-density">density</a>, where only areas are probabilities.
 <span class="glossary-tag glossary-block">Week 6</span> <span class="glossary-tag glossary-block">The logic of Bayesian inference</span> <span class="glossary-tag">probability</span>
 </dd>
+<dt><span id="gl-probit">Probit</span></dt>
+<dd>
+A <a href="#gl-link-function">link function</a> that uses the inverse of the cumulative standard normal distribution, <span class="math inline">\(\Phi^{-1}(p_i) = \alpha + \beta x_i\)</span>. It gives almost the same probabilities as the logit link, with coefficients about 1.6 times smaller.
+Documentation: <a href="https://paulbuerkner.com/brms/reference/brmsfamily.html">brms families and links</a>
+<span class="glossary-tag glossary-block">Week 11</span> <span class="glossary-tag glossary-block">Applied modelling</span> <span class="glossary-tag">regression</span> <span class="glossary-tag">model</span>
+</dd>
 <dt><span id="gl-project-root">Project root</span></dt>
 <dd>
 The top folder of a project, the fixed point every other path is expressed relative to. The <code>here</code> package builds every path from it, as in <code>here("data", "file.csv")</code>, which is what makes a project run on a machine other than yours.
@@ -1349,6 +1404,12 @@ Changing the layout of a table without changing its information, in the tidyvers
 Documentation: <a href="https://tidyr.tidyverse.org/articles/pivot.html">tidyr: pivoting</a>
 <span class="glossary-tag glossary-block">Week 4</span> <span class="glossary-tag glossary-block">Scientific programming fundamentals</span> <span class="glossary-tag">data</span> <span class="glossary-tag">r</span>
 </dd>
+<dt><span id="gl-roc-curve">ROC curve</span></dt>
+<dd>
+A plot of sensitivity against the false positive rate (1 minus specificity) at every <a href="#gl-classification-threshold">classification threshold</a> at once. A curve close to the top left ranks yeses above noes well, and the diagonal is a model that guesses.
+See also: <a href="#gl-auc">AUC</a>.
+<span class="glossary-tag glossary-block">Week 11</span> <span class="glossary-tag glossary-block">Applied modelling</span> <span class="glossary-tag">diagnostics</span>
+</dd>
 <dt><span id="gl-rule-of-68-and-95-percent">Rule of 68 and 95 percent</span></dt>
 <dd>
 For any <a href="#gl-normal-distribution">normal distribution</a>, about 68 percent of the probability lies within one standard deviation of the mean, and about 95 percent within two. It is why <span class="math inline">\(\mathcal{N}(5, 2)\)</span> reads as “5, plus or minus about 4”.
@@ -1385,6 +1446,12 @@ A chart of two numeric variables, one point per observation, which shows the dir
 Writing a very large or very small number as a number times a power of ten, where <code>e</code> means “times ten to the”: <code>1e6</code> is a million and <code>2.5e-3</code> is 0.0025. R prints large numbers this way too, so <code>8.4e+07</code> is 84 million.
 Documentation: <a href="https://search.r-project.org/R/refmans/base/html/NumericConstants.html">R documentation: numeric constants</a>
 <span class="glossary-tag glossary-block">Week 4</span> <span class="glossary-tag glossary-block">Scientific programming fundamentals</span> <span class="glossary-tag">r</span>
+</dd>
+<dt><span id="gl-sensitivity-and-specificity">Sensitivity and specificity</span></dt>
+<dd>
+Sensitivity is the share of actual yeses that a model predicts as yes, specificity the share of actual noes it predicts as no. Reported together, they show what accuracy alone hides when one outcome is much more common than the other.
+See also: <a href="#gl-confusion-matrix">Confusion matrix</a>, <a href="#gl-roc-curve">ROC curve</a>.
+<span class="glossary-tag glossary-block">Week 11</span> <span class="glossary-tag glossary-block">Applied modelling</span> <span class="glossary-tag">diagnostics</span>
 </dd>
 <dt><span id="gl-signal-and-noise">Signal and noise</span></dt>
 <dd>
