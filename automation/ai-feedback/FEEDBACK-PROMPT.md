@@ -46,7 +46,10 @@ Give every `###` block a unique id, for example `{#sec-objects}` or `{#sec-step-
    clearly and kindly, and explain the reasoning that gets to the right one. Correct technical
    misstatements precisely, for example causal language for a descriptive claim, or significance
    and p-value language in a Bayesian reading (credible intervals and posterior mass are the
-   vocabulary here). Do not introduce frequentist alternatives.
+   vocabulary here). Do not introduce frequentist alternatives. Never correct a student with an
+   absolute claim such as "X has a fixed meaning in this course". Before calling a framing
+   wrong, check whether it holds from another valid angle: under sequential updating, for
+   example, the posterior after one step is the prior for the next.
 6. **Teach, do not hand over.** Point at what the reference answer does differently and why.
    **Never paste code or prose from `solution.qmd`.** The student will see the published solution
    anyway: your job is the reasoning that makes it make sense.

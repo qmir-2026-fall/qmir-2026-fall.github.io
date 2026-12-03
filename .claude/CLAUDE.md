@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Last modified: 2026-12-02
+Last modified: 2026-12-03
 
 This is the entry point. It holds only what every task needs. The detail lives in the
 context files indexed below, and you should open those only when a task needs them.
@@ -16,14 +16,14 @@ dates, thresholds, the week plan) live in `course.yml` and nowhere else.
 - **This repo is PUBLIC** (FOSS course materials): `qmir-2026-fall/qmir-2026-fall.github.io`.
 - **`solutions/`** is a **private submodule** holding every sample solution and the whole exam.
 
-## Status (as of 2026-12-02)
+## Status (as of 2026-12-03)
 
 - Weeks 1 to 10 are live (`website/slides/week01.qmd` to `week10.qmd`). Week 10 covers
   interactions (dummy coding, a moderation DAG, four models compared with LOO, a
   marginal-effects plot) in x, z, c notation.
-- Homework 02 to 10 are released (`homework/`, org repos `hw-02` to `hw-10`). Their sample
-  solutions are in `solutions/`. The hw-02 to hw-08 solution PDFs are published. From hw-10 on,
-  starters give only a heading per workflow step.
+- Homework 02 to 11 are released (`homework/`, org repos `hw-02` to `hw-11`). Up to hw-10 the
+  sample solutions are in `solutions/`, and the hw-02 to hw-10 solution PDFs are published. From
+  hw-10 on, starters give only a heading per workflow step.
 - The multilevel session was dropped on 2026-11-11 after 4 Nov was cancelled. Synthesis is now
   week 12, and homework runs from week 2 to week 11 (10 in all).
 - The week 11 deck is **converted but not yet published** (`website/slides/week11.qmd`, drafted
@@ -32,8 +32,9 @@ dates, thresholds, the week plan) live in `course.yml` and nowhere else.
   turnout models (naive, adjusted, probit) reported on the probability scale. Its fits run four
   parallel chains started near zero (`init_near_zero()`), which the deck explains because the
   Brexit homework fails to initialise with random starts on raw-scale predictors.
-- Homework 11 is **prepared but not released** (`homework/hw-11/`, Brexit survey, two probit
-  models, due 9 Dec). It has no sample solution yet (`solutions/hw-11/` is still the spring one).
+- Homework 11 is **released** (2026-12-02, org repo `hw-11`, `homework/hw-11/`, Brexit survey,
+  two probit models, due 9 Dec). It has no sample solution yet (`solutions/hw-11/` is still the
+  spring one).
 - Week 12 is **staged**: spring material ported verbatim to `website/slides/_week12.qmd`, not
   yet converted to the style guide. Its multilevel bridge is stale and gets fixed on
   conversion. How a staged week goes live is in `workflow.md`.
