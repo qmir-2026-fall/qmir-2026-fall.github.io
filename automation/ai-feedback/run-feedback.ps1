@@ -9,7 +9,8 @@
        "Applied modelling" block of course.yml onward, the 8-step rubric;
     3. run Claude headless with automation/ai-feedback/FEEDBACK-PROMPT.md;
     4. verify Claude touched NOTHING but FEEDBACK.qmd;
-    5. render FEEDBACK.qmd -> FEEDBACK.pdf and push both to the student's repo.
+    5. render FEEDBACK.qmd -> FEEDBACK.pdf and push only the PDF to the student's repo
+       (the .qmd source stays in the git-ignored case dir under _work/).
   No Anthropic key ever leaves this machine; nothing runs inside student repos.
 .EXAMPLE
   ./automation/ai-feedback/run-feedback.ps1 -Week 05 -DryRun          # just list who opted in
@@ -52,8 +53,9 @@ if (-not (Test-Path $slides)) {
   $slides = $null
 }
 
+# Only the case dir of a student being run is wiped (below), never the whole week: the
+# FEEDBACK.qmd source is not pushed, so the case dir is its only copy.
 $work = Join-Path $here "_work\$slug"
-if (Test-Path $work) { Remove-Item $work -Recurse -Force }
 New-Item -ItemType Directory -Path $work -Force | Out-Null
 
 # --- find opted-in repos: hw-NN-<username> containing license.md ---
@@ -91,6 +93,7 @@ $template = Join-Path $here "feedback-template.qmd"
 foreach ($r in $optedIn) {
   Write-Host "== $r ==" -ForegroundColor Cyan
   $case = Join-Path $work $r
+  if (Test-Path $case) { Remove-Item $case -Recurse -Force }
   New-Item -ItemType Directory -Path $case -Force | Out-Null
 
   # 1. clone the student submission
@@ -134,16 +137,17 @@ foreach ($r in $optedIn) {
       throw "ABORT for $r - refusing to push. Inspect $case, then re-run for this student."
     }
 
-    # 5. render to PDF and push FEEDBACK.qmd + FEEDBACK.pdf into the student's repo
+    # 5. render to PDF and push only FEEDBACK.pdf into the student's repo. The FEEDBACK.qmd
+    #    source stays in $case (git-ignored). Repos that already hold an older FEEDBACK.qmd
+    #    keep it: nothing here deletes it.
     $ErrorActionPreference = 'Continue'   # quarto reports progress on stderr
     try { quarto render "FEEDBACK.qmd" --to pdf 2>&1 | ForEach-Object { Write-Host "$_".Replace("System.Management.Automation.RemoteException", "") } }
     finally { $ErrorActionPreference = $prev }
     if (-not (Test-Path "FEEDBACK.pdf")) { throw "FEEDBACK.qmd did not render for $r. Inspect $case." }
-    Copy-Item "FEEDBACK.qmd" "submission\FEEDBACK.qmd" -Force
     Copy-Item "FEEDBACK.pdf" "submission\FEEDBACK.pdf" -Force
     Push-Location "submission"
     try {
-      git add FEEDBACK.qmd FEEDBACK.pdf
+      git add FEEDBACK.pdf
       git commit -q -m "Add automated feedback (opt-in)"
       git push -q
       if ($LASTEXITCODE -ne 0) { throw "Push to $Org/$r failed. The commit is in $case\submission." }

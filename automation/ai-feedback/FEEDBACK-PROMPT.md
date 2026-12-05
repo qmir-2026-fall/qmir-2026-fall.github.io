@@ -73,5 +73,5 @@ names and variable names go in backticks. The full guide is `.claude/writing.md`
 - Keep the template's front matter, the italic intro paragraph, and the closing lines. Replace
   every `<...>` placeholder and delete the HTML comments.
 
-After writing `FEEDBACK.qmd`, stop. The runner renders it to PDF and pushes both back to the
+After writing `FEEDBACK.qmd`, stop. The runner renders it to PDF and pushes the PDF back to the
 student's repo.

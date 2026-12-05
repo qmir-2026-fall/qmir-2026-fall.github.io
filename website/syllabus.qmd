@@ -291,7 +291,7 @@ Individual comments on individual submissions are not part of this course by def
 
 **Opting in to AI feedback.**
 If you add an open-source `license.md` to your submission repository, you opt in to automated, individualised feedback.
-An AI reads your submission alongside the sample solution and writes a `FEEDBACK.qmd` and `FEEDBACK.pdf` back into your repository, organised by the eight workflow steps.
+An AI reads your submission alongside the sample solution and writes a `FEEDBACK.pdf` back into your repository, organised by the eight workflow steps.
 No `license.md` means no processing at all.
 This is entirely optional, and opting out costs you nothing beyond the individual feedback itself.
 

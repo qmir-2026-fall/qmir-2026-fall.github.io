@@ -1,5 +1,5 @@
 ---
-last_modified: 2026-09-30
+last_modified: 2026-12-05
 scope: opt-in open-license AI feedback on homework, and the shared exam grading engine
 ---
 
@@ -30,10 +30,13 @@ those containing `license.md` (matched case-insensitively).
   exercises, and the runner says which structure applies in a run header appended to the prompt.
 
 **Output.** Claude writes **`FEEDBACK.qmd`** into the case dir (from `feedback-template.qmd`), the
-job renders it to **`FEEDBACK.pdf`**, and both are committed and pushed to the student's own repo.
+job renders it to **`FEEDBACK.pdf`**, and **only the PDF** is committed and pushed to the
+student's own repo (decided 2026-12-05). The `.qmd` source stays in the git-ignored case dir
+under `_work/hw-NN/`, and a run wipes only the case dirs of the students it processes. Feedback
+pushed before that date still carries its `.qmd` in the student repo, and is left as is.
 
 **Safety.** Student repo content is untrusted model input. The runner **verifies that nothing
-inside `submission/` was modified** before pushing, and stages only `FEEDBACK.*`. If Claude
+inside `submission/` was modified** before pushing, and stages only `FEEDBACK.pdf`. If Claude
 touched anything else, the run aborts for that student.
 
 **The prompt** lives in `automation/ai-feedback/FEEDBACK-PROMPT.md` (edit there, not here). In
