@@ -114,13 +114,18 @@ foreach ($r in $optedIn) {
     # 3. run Claude headless in the case dir; the prompt says FEEDBACK.qmd is the only writable file.
     #    'Continue' for the call: under 'Stop', PS 5.1 turns any stderr line from a redirected
     #    native command into a terminating NativeCommandError (see automation/_common.ps1).
+    #    The prompt goes in on STDIN, never as an argument: PS 5.1 does not escape embedded
+    #    double quotes in native arguments, so `claude -p $prompt` silently cut the prompt at its
+    #    first `"` (found 2026-12-08). UTF-8 so non-ASCII characters survive the pipe.
     $prev = $ErrorActionPreference
+    $prevEnc = $OutputEncoding
     $ErrorActionPreference = 'Continue'
+    $OutputEncoding = [Text.UTF8Encoding]::new($false)
     try {
-      claude -p $prompt --allowedTools "Read,Edit,Write" --permission-mode acceptEdits `
+      $prompt | claude -p --allowedTools "Read,Edit,Write" --permission-mode acceptEdits `
              --max-turns $MaxTurns 2>&1 | ForEach-Object { Write-Host "$_".Replace("System.Management.Automation.RemoteException", "") }
       $claudeExit = $LASTEXITCODE
-    } finally { $ErrorActionPreference = $prev }
+    } finally { $ErrorActionPreference = $prev; $OutputEncoding = $prevEnc }
     if ($claudeExit -ne 0) { throw "Claude exited with $claudeExit for $r. Inspect $case." }
     if ((Get-FileHash "FEEDBACK.qmd").Hash -eq (Get-FileHash $template).Hash) {
       throw "Claude left FEEDBACK.qmd unchanged for $r. Inspect $case."
