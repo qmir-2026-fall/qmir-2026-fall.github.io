@@ -1,5 +1,5 @@
 ---
-last_modified: 2026-10-15
+last_modified: 2026-12-08
 scope: repo topology, term pipeline, feedback policy, naming, layout, staging, automation contracts
 ---
 
@@ -29,8 +29,8 @@ with `automation/hooks/install-hooks.ps1`) and the payload assertion inside
 
 **Once, at term start**
 
-1. Fix the **exam** first (`solutions/exam/exam.qmd` plus `solutions/exam/solution.qmd`).
-   Everything else is scaffolded backward from it (`course-design.md`).
+1. Fix the **exam** first (the brief `solutions/exam/template/exam-qmir-2026-fall.qmd` plus
+   `solutions/exam/solution.qmd`). Everything else is scaffolded backward from it (`course-design.md`).
 2. Stand up the org and the distribution repos (`github.md`).
 3. Publish the website skeleton (`automation/publish-site.ps1`).
 
@@ -61,8 +61,10 @@ with `automation/hooks/install-hooks.ps1`) and the payload assertion inside
 
 **End of term**
 
-- Release the take-home **exam** the same way (`exam` distribution repo, built from
-  `solutions/exam/`). Grade and give feedback through the Claude-Code workflow
+- Release the take-home **exam** the same way: one `exam` template repo, from which each student
+  creates `exam-<username>` in the org. Its payload is `solutions/exam/template/` copied as is
+  (brief plus its rendered PDF, README, data, `references.bib`, `.gitignore`). No starter file
+  and no render-check Action ship with it. Grade and give feedback through the Claude-Code workflow
   (`solutions/exam/feedback-template.qmd`, the same engine as `feedback.md`).
 
 ### Feedback policy: state it everywhere, verbatim
