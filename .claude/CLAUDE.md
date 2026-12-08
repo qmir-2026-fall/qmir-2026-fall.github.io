@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Last modified: 2026-12-05
+Last modified: 2026-12-08
 
 This is the entry point. It holds only what every task needs. The detail lives in the
 context files indexed below, and you should open those only when a task needs them.
@@ -16,7 +16,7 @@ dates, thresholds, the week plan) live in `course.yml` and nowhere else.
 - **This repo is PUBLIC** (FOSS course materials): `qmir-2026-fall/qmir-2026-fall.github.io`.
 - **`solutions/`** is a **private submodule** holding every sample solution and the whole exam.
 
-## Status (as of 2026-12-05)
+## Status (as of 2026-12-08)
 
 - Weeks 1 to 11 are live (`website/slides/week01.qmd` to `week11.qmd`). Week 10 covers
   interactions (dummy coding, a moderation DAG, four models compared with LOO, a
@@ -32,8 +32,8 @@ dates, thresholds, the week plan) live in `course.yml` and nowhere else.
   parallel chains started near zero (`init_near_zero()`), which the deck explains because the
   Brexit homework fails to initialise with random starts on raw-scale predictors.
 - Homework 11 is **released** (2026-12-02, org repo `hw-11`, `homework/hw-11/`, Brexit survey,
-  two probit models, due 9 Dec). It has no sample solution yet (`solutions/hw-11/` is still the
-  spring one).
+  two probit models, due 9 Dec). Its fall sample solution is written (`solutions/hw-11/`,
+  2026-12-08) but not yet published.
 - Week 12 is **staged**: spring material ported verbatim to `website/slides/_week12.qmd`, not
   yet converted to the style guide. Its multilevel bridge is stale and gets fixed on
   conversion. How a staged week goes live is in `workflow.md`.
