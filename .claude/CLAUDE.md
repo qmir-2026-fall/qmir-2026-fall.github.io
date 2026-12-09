@@ -34,7 +34,7 @@ dates, thresholds, the week plan) live in `course.yml` and nowhere else.
 - Homework 11 is **released** (2026-12-02, org repo `hw-11`, `homework/hw-11/`, Brexit survey,
   two probit models, due 9 Dec). Its fall sample solution is written (`solutions/hw-11/`,
   2026-12-08) but not yet published.
-- The week 12 deck is **converted** (`website/slides/week12.qmd`, 2026-12-09, not yet published):
+- The week 12 deck is **live** (`website/slides/week12.qmd`, published 2026-12-09):
   an evaluation reminder, a recap of weeks 1 to 11, a primer on hierarchical models (simulated EU
   trust by income in ten member states, five cached fits, the OJS pooling dashboard
   `website/apps/pooling.qmd`), frequentist vs Bayesian reading on the week 8 V-Dem model, and the
