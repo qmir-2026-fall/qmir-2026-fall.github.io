@@ -1439,7 +1439,7 @@
     "href": "schedule.html#sec-exam",
     "title": "Schedule",
     "section": "Take-home exam",
-    "text": "Take-home exam\n\n\n\n\n\n\nNote\n\n\n\nThe exam is a complete 8-step Bayesian analysis. You see the target in week 1 and every week builds toward it.\nWindow: 9 December 2026, 15:30 to 23 December 2026, 23:59.\nDistribution: the exam repo on the course org, the same template flow as the weekly homework.\nSubmission: the state of your repository when the deadline passes is what gets graded.\nWhat to expect: a dataset, the background you need, and a research question. You run the analysis yourself, end to end, and submit a reproducible repository with a rendered PDF. Detailed grading criteria come with the exam."
+    "text": "Take-home exam\n\n\n\n\n\n\nNote\n\n\n\nThe exam is a complete 8-step Bayesian analysis. You see the target in week 1 and every week builds toward it.\nWindow: 9 December 2026, 15:30 to 23 December 2026, 23:59.\nDistribution: the exam repo on the course org, the same template flow as the weekly homework. Create your exam repository, replace USERNAME with your GitHub username, and check that the Owner field shows qmir-2026-fall, not your personal account. The brief, with the codebook and the grading scheme, is exam-qmir-2026-fall.pdf in your new repository.\nSubmission: the state of your repository when the deadline passes is what gets graded.\nWhat to expect: a dataset, the background you need, and two hypotheses to test. You run the analysis yourself, end to end, and submit a reproducible repository with a rendered PDF. Detailed grading criteria come with the exam."
   },
   {
     "objectID": "resources/11_resources.html",
