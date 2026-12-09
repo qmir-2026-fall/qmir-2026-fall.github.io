@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Last modified: 2026-12-08
+Last modified: 2026-12-09
 
 This is the entry point. It holds only what every task needs. The detail lives in the
 context files indexed below, and you should open those only when a task needs them.
@@ -16,7 +16,7 @@ dates, thresholds, the week plan) live in `course.yml` and nowhere else.
 - **This repo is PUBLIC** (FOSS course materials): `qmir-2026-fall/qmir-2026-fall.github.io`.
 - **`solutions/`** is a **private submodule** holding every sample solution and the whole exam.
 
-## Status (as of 2026-12-08)
+## Status (as of 2026-12-09)
 
 - Weeks 1 to 11 are live (`website/slides/week01.qmd` to `week11.qmd`). Week 10 covers
   interactions (dummy coding, a moderation DAG, four models compared with LOO, a
@@ -37,9 +37,12 @@ dates, thresholds, the week plan) live in `course.yml` and nowhere else.
 - Week 12 is **staged**: spring material ported verbatim to `website/slides/_week12.qmd`, not
   yet converted to the style guide. Its multilevel bridge is stale and gets fixed on
   conversion. How a staged week goes live is in `workflow.md`.
-- The exam template is **staged** (`solutions/exam/template/`, 2026-12-08): last term's layout,
-  grading scheme and submission rules, shipped as one `exam` template repo. Topic, hypotheses,
-  codebook and data are still placeholders, and no release scripting exists yet.
+- The exam is **released** (2026-12-09, private template repo `exam`, read access through the
+  org team `students`, see `github.md`). Topic: campaign salience and pro-environmental voting
+  in the EP (Fauli Molas 2026), H1 association, H2 interaction with EP groups. Data:
+  Stefan's `MEPs.dta`, shipped as is. Source in `solutions/exam/template/`, sample solution in
+  `solutions/exam/solution.qmd`. Open item: in that file `total_tweets` is 0 for 149 MEPs who
+  did tweet, so their salience was zeroed. Tell Stefan, and do not penalise students for it.
 
 ## Golden rules
 
@@ -109,12 +112,12 @@ the style files.
 
 | File | Read when… | Last modified |
 |------|-----------|---------------|
-| `.claude/workflow.md` | adding or converting a week, releasing homework or solutions, publishing, touching the repo layout, `course.yml`, the submodule or the leak guards (topology, term pipeline, feedback banner, naming, staging, automation contracts) | 2026-12-08 |
+| `.claude/workflow.md` | adding or converting a week, releasing homework or solutions, publishing, touching the repo layout, `course.yml`, the submodule or the leak guards (topology, term pipeline, feedback banner, naming, staging, automation contracts) | 2026-12-09 |
 | `.claude/course-design.md` | planning what a session or homework teaches, the 8-step workflow, the exam, or methods voice (lessons from qmir-2026, scaffolding backward from the exam, deliberate non-goals) | 2026-11-11 |
 | `.claude/writing.md` | authoring or editing any `.qmd`, a student-facing `README.md`, a glossary entry, or any math (prose rules, one sentence per line, cross-references, callouts, notation, writing down a model) | 2026-11-11 |
 | `.claude/r-code.md` | writing or editing R code in any `.qmd` or script (paths, tidyverse, setup chunk, figures, tables, `brms`) | 2026-11-18 |
 | `.claude/slides.md` | anything under `website/slides/`, or acting on a `check-authoring.ps1` finding (canvas, size ladder, columns, deck grammar and YAML, the two check stages) | 2026-10-13 |
-| `.claude/github.md` | the org, template repos, the student link, org permissions, rosters, attendance or progress tracking | 2026-11-19 |
+| `.claude/github.md` | the org, template repos, the student link, org permissions, rosters, attendance or progress tracking | 2026-12-09 |
 | `.claude/week06-notes.md` | editing the week 6 deck or the globe dashboard under `website/apps/` (decisions, dashboard structure, open items) | 2026-10-14 |
 | `.claude/feedback.md` | the opt-in AI feedback job or exam grading (trigger, inputs, output, safety) | 2026-12-05 |
 

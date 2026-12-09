@@ -1,5 +1,5 @@
 ---
-last_modified: 2026-11-19
+last_modified: 2026-12-09
 scope: distribution through GitHub template repos, org permissions, rosters, progress tracking
 ---
 
@@ -40,6 +40,10 @@ export window has **closed**, and last term's roster survives only as the local
   and all. That was live from 2026-09-04 until it was caught on 2026-09-20 (traffic showed no
   student fetch). `none` costs nothing: a member who creates a repo is its admin, so students keep
   full access to their own submission.
+- **The `exam` template is private** (created 2026-12-09), so with the default at `none` students
+  read it only through the org team `students`, which has `pull` on `exam` and on nothing else.
+  The team holds the roster from `tracking/students.local.csv`. A student who joins the org later
+  must be added to the team too, or the create-from-template link fails for them.
 - Tracking is `tracking.ps1` plus `progress.qmd` (below), the primary path rather than a
   fallback.
 - Autograding stays **mechanical only**. `homework/_template/.github/workflows/hw-check.yml`

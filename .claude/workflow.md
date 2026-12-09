@@ -1,5 +1,5 @@
 ---
-last_modified: 2026-12-08
+last_modified: 2026-12-09
 scope: repo topology, term pipeline, feedback policy, naming, layout, staging, automation contracts
 ---
 
@@ -64,7 +64,10 @@ with `automation/hooks/install-hooks.ps1`) and the payload assertion inside
 - Release the take-home **exam** the same way: one `exam` template repo, from which each student
   creates `exam-<username>` in the org. Its payload is `solutions/exam/template/` copied as is
   (brief plus its rendered PDF, README, data, `references.bib`, `.gitignore`). No starter file
-  and no render-check Action ship with it. Grade and give feedback through the Claude-Code workflow
+  and no render-check Action ship with it. Unlike `hw-NN` the repo is **private**: students read
+  it through the org team `students` (`github.md`). Released by hand on 2026-12-09 (build the
+  payload in `%TEMP%`, assert no `*solution*` file, `gh repo create --private`, `--template`).
+  Grade and give feedback through the Claude-Code workflow
   (`solutions/exam/feedback-template.qmd`, the same engine as `feedback.md`).
 
 ### Feedback policy: state it everywhere, verbatim
