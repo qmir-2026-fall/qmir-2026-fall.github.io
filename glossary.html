@@ -623,6 +623,11 @@ Operators that return <code>TRUE</code> or <code>FALSE</code>: <code>&lt;</code>
 Documentation: <a href="https://search.r-project.org/R/refmans/base/html/Comparison.html">R documentation: relational operators</a>
 <span class="glossary-tag glossary-block">Week 3</span> <span class="glossary-tag glossary-block">Scientific programming fundamentals</span> <span class="glossary-tag">r</span>
 </dd>
+<dt><span id="gl-complete-pooling">Complete pooling</span></dt>
+<dd>
+Ignoring the <a href="#gl-grouping-variable">grouping variable</a> and fitting one model to all observations, as if every group were the same. It mixes the within-group and the between-group association, and its intervals are too narrow when observations within a group are related.
+<span class="glossary-tag glossary-block">Week 12</span> <span class="glossary-tag glossary-block">Applied modelling</span> <span class="glossary-tag">model</span>
+</dd>
 <dt><span id="gl-conditional-marginal-effect">Conditional marginal effect</span></dt>
 <dd>
 The change in the expected outcome for a one-unit change in a predictor, at a given value of its <a href="#gl-moderator">moderator</a>. Its posterior comes from computing <span class="math inline">\(\beta_1 + \beta_3 z\)</span> for every posterior draw, and a marginal-effects plot shows it against the moderator.
@@ -632,6 +637,12 @@ The change in the expected outcome for a one-unit change in a predictor, at a gi
 <dd>
 The probability of one thing given that another holds, written <span class="math inline">\(P(A \mid B)\)</span> and read “A given B”. Every way of telling <a href="#gl-signal-and-noise">signal from noise</a> is a statement of this kind, and the schools of inference differ in what they put on each side of the bar.
 <span class="glossary-tag glossary-block">Week 6</span> <span class="glossary-tag glossary-block">The logic of Bayesian inference</span> <span class="glossary-tag">probability</span>
+</dd>
+<dt><span id="gl-confidence-interval">Confidence interval</span></dt>
+<dd>
+An interval built by a procedure that, in repeated samples, contains the true parameter a stated share of the time, usually 95 percent. It is not a 95 percent probability that the parameter lies in this particular interval, which is what a posterior interval states.
+See also: <a href="#gl-frequentist-inference">Frequentist inference</a>.
+<span class="glossary-tag glossary-block">Week 12</span> <span class="glossary-tag glossary-block">Applied modelling</span> <span class="glossary-tag">interpretation</span>
 </dd>
 <dt><span id="gl-confounder">Confounder</span></dt>
 <dd>
@@ -836,6 +847,17 @@ The ending of a file name, such as <code>.csv</code>, <code>.xlsx</code>, <code>
 Documentation: <a href="https://r4ds.hadley.nz/data-import.html">R for Data Science: data import</a>
 <span class="glossary-tag glossary-block">Week 4</span> <span class="glossary-tag glossary-block">Scientific programming fundamentals</span> <span class="glossary-tag">data</span>
 </dd>
+<dt><span id="gl-fixed-effects">Fixed effects</span></dt>
+<dd>
+In applied social science, one <a href="#gl-dummy-variable">dummy variable</a> per group, so that every difference between groups is absorbed and the remaining slopes describe the <a href="#gl-within-and-between-association">within association</a> only. No group-level predictor can be estimated next to them. The term means different things in different fields, so look for the model equation.
+<span class="glossary-tag glossary-block">Week 12</span> <span class="glossary-tag glossary-block">Applied modelling</span> <span class="glossary-tag">model</span> <span class="glossary-tag">regression</span>
+</dd>
+<dt><span id="gl-frequentist-inference">Frequentist inference</span></dt>
+<dd>
+Inference that treats the parameter as fixed and the data as one of many possible samples, so its uncertainty statements are about how a procedure behaves under repeated sampling. Bayesian inference instead treats the data as fixed and the parameter as uncertain.
+See also: <a href="#gl-confidence-interval">Confidence interval</a>, <a href="#gl-p-value">P-value</a>.
+<span class="glossary-tag glossary-block">Week 12</span> <span class="glossary-tag glossary-block">Applied modelling</span> <span class="glossary-tag">probability</span> <span class="glossary-tag">interpretation</span>
+</dd>
 <dt><span id="gl-fresh-r-session">Fresh R session</span></dt>
 <dd>
 An R session with nothing in it yet, which is what Quarto starts for every <a href="#gl-render">render</a> before running every cell from top to bottom. An object you created only in the <a href="#gl-console">console</a> does not exist there, which is the usual reason a render fails with “object not found” while the console works.
@@ -899,6 +921,12 @@ Reducing a table to summary statistics, such as a count or a mean, once for each
 Documentation: <a href="https://dplyr.tidyverse.org/articles/grouping.html">dplyr: grouped data</a>
 <span class="glossary-tag glossary-block">Week 4</span> <span class="glossary-tag glossary-block">Scientific programming fundamentals</span> <span class="glossary-tag">data</span> <span class="glossary-tag">r</span>
 </dd>
+<dt><span id="gl-grouping-variable">Grouping variable</span></dt>
+<dd>
+A variable that sorts observations into groups whose members share a context, such as respondents in countries or pupils in schools. Observations in one group tend to have related residuals, so they carry less independent information than the same number of unrelated observations.
+See also: <a href="#gl-hierarchical-model">Hierarchical model</a>.
+<span class="glossary-tag glossary-block">Week 12</span> <span class="glossary-tag glossary-block">Applied modelling</span> <span class="glossary-tag">data</span> <span class="glossary-tag">model</span>
+</dd>
 </dl>
 </section>
 <section id="sec-glossary-h" class="level2">
@@ -915,6 +943,12 @@ See also: <a href="#gl-divergent-transition">Divergent transition</a>.
 The documentation every R function has, opened with <code>?mean</code> or <code>help(mean)</code>. Its sections say what the function does, which arguments it takes and their defaults (Usage and Arguments) and what it returns (Value), and the Examples at the bottom are usually the fastest way in.
 Documentation: <a href="https://cran.r-project.org/doc/manuals/r-release/R-intro.html#Getting-help-with-functions-and-features">An Introduction to R: getting help</a>
 <span class="glossary-tag glossary-block">Week 3</span> <span class="glossary-tag glossary-block">Scientific programming fundamentals</span> <span class="glossary-tag">r</span>
+</dd>
+<dt><span id="gl-hierarchical-model">Hierarchical model</span></dt>
+<dd>
+A model whose group-level parameters, such as one intercept per country, are themselves drawn from a common distribution with parameters learned from the data. Also called a multilevel model or a random effects model, it implements <a href="#gl-partial-pooling">partial pooling</a>.
+See also: <a href="#gl-random-intercept">Random intercept</a>, <a href="#gl-random-slope">Random slope</a>.
+<span class="glossary-tag glossary-block">Week 12</span> <span class="glossary-tag glossary-block">Applied modelling</span> <span class="glossary-tag">model</span>
 </dd>
 <dt><span id="gl-histogram">Histogram</span></dt>
 <dd>
@@ -1181,6 +1215,12 @@ Documentation: <a href="https://search.r-project.org/R/refmans/base/html/pipeOp.
 A function call inside another, such as <code>round(mean(x), digits = 1)</code>, which R evaluates from the inside out. Deep nesting is hard to read, which is what the <a href="#gl-native-pipe">native pipe</a> is for.
 <span class="glossary-tag glossary-block">Week 3</span> <span class="glossary-tag glossary-block">Scientific programming fundamentals</span> <span class="glossary-tag">r</span>
 </dd>
+<dt><span id="gl-no-pooling">No pooling</span></dt>
+<dd>
+Estimating each group separately, with one <a href="#gl-dummy-variable">dummy variable</a> per group for the intercepts and, for the slopes, an <a href="#gl-interaction-term">interaction term</a> with the grouping variable. Each group’s estimate rests on its own data alone, which makes the estimates for small groups noisy.
+See also: <a href="#gl-fixed-effects">Fixed effects</a>.
+<span class="glossary-tag glossary-block">Week 12</span> <span class="glossary-tag glossary-block">Applied modelling</span> <span class="glossary-tag">model</span>
+</dd>
 <dt><span id="gl-normal-distribution">Normal distribution</span></dt>
 <dd>
 The symmetric bell-shaped distribution, written <span class="math inline">\(\mathcal{N}(\mu, \sigma)\)</span> in this course. It has exactly two knobs, the <a href="#gl-mean-and-standard-deviation">mean and the standard deviation</a>, and no other shape is available.
@@ -1245,6 +1285,12 @@ Marks drawn on top of each other, so a plot hides how many observations sit in o
 <section id="sec-glossary-p" class="level2">
 <h2 class="anchored" data-anchor-id="sec-glossary-p">P</h2>
 <dl>
+<dt><span id="gl-p-value">P-value</span></dt>
+<dd>
+The probability, if the parameter were zero, of an estimate at least as far from zero as the one observed. It is not the probability that the null hypothesis is true.
+See also: <a href="#gl-frequentist-inference">Frequentist inference</a>.
+<span class="glossary-tag glossary-block">Week 12</span> <span class="glossary-tag glossary-block">Applied modelling</span> <span class="glossary-tag">interpretation</span>
+</dd>
 <dt><span id="gl-package">Package</span></dt>
 <dd>
 A bundle of R functions, their documentation and sometimes data, that someone wrote and shared, whose contents become available only once it is loaded. Install it once with <code>install.packages()</code> in the <a href="#gl-console">console</a>, and load it every session with <code>library()</code> at the top of the document.
@@ -1274,6 +1320,12 @@ An unknown quantity in a model that we want to learn about from data, such as th
 The coefficient of one predictor in a model with several predictors: the difference in the expected outcome between two units that differ by one in that predictor and are equal in all others.
 See also: <a href="#gl-control-variable">Control variable</a>.
 <span class="glossary-tag glossary-block">Week 9</span> <span class="glossary-tag glossary-block">Applied modelling</span> <span class="glossary-tag">regression</span> <span class="glossary-tag">interpretation</span>
+</dd>
+<dt><span id="gl-partial-pooling">Partial pooling</span></dt>
+<dd>
+The middle ground between <a href="#gl-complete-pooling">complete pooling</a> and <a href="#gl-no-pooling">no pooling</a>: every group gets its own estimate, pulled toward the average of all groups. How strongly depends on how much data a group has and on how different the groups look, which the model learns from the data.
+See also: <a href="#gl-shrinkage">Shrinkage</a>, <a href="#gl-hierarchical-model">Hierarchical model</a>.
+<span class="glossary-tag glossary-block">Week 12</span> <span class="glossary-tag glossary-block">Applied modelling</span> <span class="glossary-tag">model</span>
 </dd>
 <dt><span id="gl-pipeline">Pipeline</span></dt>
 <dd>
@@ -1357,6 +1409,18 @@ Documentation: <a href="https://quarto.org/docs/get-started/hello/positron.html"
 <dd>
 A diagnostic that compares the variation between <a href="#gl-chain">chains</a> with the variation within them, about 1 when all chains sample the same distribution. The rule of thumb is R-hat below 1.01, and larger values are evidence of non-<a href="#gl-convergence">convergence</a>.
 <span class="glossary-tag glossary-block">Week 7</span> <span class="glossary-tag glossary-block">The logic of Bayesian inference</span> <span class="glossary-tag">diagnostics</span>
+</dd>
+<dt><span id="gl-random-intercept">Random intercept</span></dt>
+<dd>
+An intercept per group, <span class="math inline">\(\alpha_j \sim \mathcal{N}(\bar\alpha, \tau)\)</span>, whose spread <span class="math inline">\(\tau\)</span> is a parameter with its own prior. In <code>brms</code> it is written <code>(1 | group)</code>.
+See also: <a href="#gl-random-slope">Random slope</a>, <a href="#gl-hierarchical-model">Hierarchical model</a>.
+<span class="glossary-tag glossary-block">Week 12</span> <span class="glossary-tag glossary-block">Applied modelling</span> <span class="glossary-tag">model</span>
+</dd>
+<dt><span id="gl-random-slope">Random slope</span></dt>
+<dd>
+A slope per group drawn from a common normal distribution, so it is an <a href="#gl-interaction-term">interaction term</a> with the grouping variable under <a href="#gl-partial-pooling">partial pooling</a>. In <code>brms</code> it is written <code>(1 + x | group)</code>.
+See also: <a href="#gl-random-intercept">Random intercept</a>.
+<span class="glossary-tag glossary-block">Week 12</span> <span class="glossary-tag glossary-block">Applied modelling</span> <span class="glossary-tag">model</span>
 </dd>
 <dt><span id="gl-redundant-encoding">Redundant encoding</span></dt>
 <dd>
@@ -1453,6 +1517,11 @@ Sensitivity is the share of actual yeses that a model predicts as yes, specifici
 See also: <a href="#gl-confusion-matrix">Confusion matrix</a>, <a href="#gl-roc-curve">ROC curve</a>.
 <span class="glossary-tag glossary-block">Week 11</span> <span class="glossary-tag glossary-block">Applied modelling</span> <span class="glossary-tag">diagnostics</span>
 </dd>
+<dt><span id="gl-shrinkage">Shrinkage</span></dt>
+<dd>
+The pull of a group’s estimate toward the average of all groups under <a href="#gl-partial-pooling">partial pooling</a>. Small groups are pulled more than large ones, because their own data say less.
+<span class="glossary-tag glossary-block">Week 12</span> <span class="glossary-tag glossary-block">Applied modelling</span> <span class="glossary-tag">model</span> <span class="glossary-tag">interpretation</span>
+</dd>
 <dt><span id="gl-signal-and-noise">Signal and noise</span></dt>
 <dd>
 Signal is the real pattern in the world that we want to learn about, and noise is random variation from measurement or data collection. Telling the two apart, and saying how certain we can be that we have, is the fundamental task of learning from data.
@@ -1498,6 +1567,11 @@ Documentation: <a href="https://positron.posit.co/git.html">Positron: Git</a>
 Marking changes to go into the next <a href="#gl-commit">commit</a>, with <code>git add</code> or the plus button in the <a href="#gl-source-control-pane">Source Control pane</a>. Staging lets you commit some changes and keep others back, so each commit stays one meaningful step.
 Documentation: <a href="https://git-scm.com/book/en/v2/Git-Basics-Recording-Changes-to-the-Repository">Pro Git: recording changes</a>
 <span class="glossary-tag glossary-block">Week 2</span> <span class="glossary-tag glossary-block">Scientific programming fundamentals</span> <span class="glossary-tag">git</span>
+</dd>
+<dt><span id="gl-standard-error">Standard error</span></dt>
+<dd>
+The standard deviation of an estimate across repeated samples, the frequentist measure of its precision. With much data and weakly informative priors it is close to the posterior standard deviation, but it describes the procedure, not the parameter.
+<span class="glossary-tag glossary-block">Week 12</span> <span class="glossary-tag glossary-block">Applied modelling</span> <span class="glossary-tag">interpretation</span>
 </dd>
 <dt><span id="gl-standard-normal-distribution">Standard normal distribution</span></dt>
 <dd>
@@ -1632,6 +1706,12 @@ The first iterations of each <a href="#gl-chain">chain</a>, which are discarded:
 <dd>
 Wide data spreads one variable across several columns, for example one column per year, and long data stacks it into one column with a second column saying which year. Going from one to the other is <a href="#gl-reshaping">reshaping</a>.
 <span class="glossary-tag glossary-block">Week 4</span> <span class="glossary-tag glossary-block">Scientific programming fundamentals</span> <span class="glossary-tag">data</span>
+</dd>
+<dt><span id="gl-within-and-between-association">Within and between association</span></dt>
+<dd>
+The within association compares observations in the same group, such as richer and poorer respondents in one country. The between association compares group averages, such as richer and poorer countries. The two can differ even in sign, and which one matters depends on the question.
+See also: <a href="#gl-simpson-s-paradox">Simpson’s paradox</a>.
+<span class="glossary-tag glossary-block">Week 12</span> <span class="glossary-tag glossary-block">Applied modelling</span> <span class="glossary-tag">interpretation</span>
 </dd>
 <dt><span id="gl-working-directory">Working directory</span></dt>
 <dd>
