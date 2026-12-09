@@ -1,5 +1,5 @@
 ---
-last_modified: 2026-10-13
+last_modified: 2026-12-09
 scope: slide canvas, size ladder, columns, deck grammar and YAML, the two check stages
 ---
 
@@ -28,6 +28,8 @@ There is one size ladder and nothing outside it.
 
 - `.globe-dashboard` (also in `theme.scss`) wraps the week 6 dashboard slide. It only adjusts
   spacing, and its controls column uses `.xsmall`.
+- `.prior-dashboard` (week 11) and `.pooling-dashboard` (week 12) share the same spacing
+  rules for their dashboard slides.
 - Inline `style="font-size: ..."` is an error (`E031`). The previous course iteration used 20
   different ad-hoc values between 0.5em and 0.92em, which is exactly the drift this ladder exists
   to prevent.

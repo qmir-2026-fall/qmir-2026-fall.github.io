@@ -34,9 +34,11 @@ dates, thresholds, the week plan) live in `course.yml` and nowhere else.
 - Homework 11 is **released** (2026-12-02, org repo `hw-11`, `homework/hw-11/`, Brexit survey,
   two probit models, due 9 Dec). Its fall sample solution is written (`solutions/hw-11/`,
   2026-12-08) but not yet published.
-- Week 12 is **staged**: spring material ported verbatim to `website/slides/_week12.qmd`, not
-  yet converted to the style guide. Its multilevel bridge is stale and gets fixed on
-  conversion. How a staged week goes live is in `workflow.md`.
+- The week 12 deck is **converted** (`website/slides/week12.qmd`, 2026-12-09, not yet published):
+  an evaluation reminder, a recap of weeks 1 to 11, a primer on hierarchical models (simulated EU
+  trust by income in ten member states, five cached fits, the OJS pooling dashboard
+  `website/apps/pooling.qmd`), frequentist vs Bayesian reading on the week 8 V-Dem model, and the
+  exam briefing. The primer is stated as not exam material.
 - The exam is **released** (2026-12-09, private template repo `exam`, read access through the
   org team `students`, see `github.md`). Topic: campaign salience and pro-environmental voting
   in the EP (Fauli Molas 2026), H1 association, H2 interaction with EP groups. Data:
@@ -116,7 +118,7 @@ the style files.
 | `.claude/course-design.md` | planning what a session or homework teaches, the 8-step workflow, the exam, or methods voice (lessons from qmir-2026, scaffolding backward from the exam, deliberate non-goals) | 2026-11-11 |
 | `.claude/writing.md` | authoring or editing any `.qmd`, a student-facing `README.md`, a glossary entry, or any math (prose rules, one sentence per line, cross-references, callouts, notation, writing down a model) | 2026-11-11 |
 | `.claude/r-code.md` | writing or editing R code in any `.qmd` or script (paths, tidyverse, setup chunk, figures, tables, `brms`) | 2026-11-18 |
-| `.claude/slides.md` | anything under `website/slides/`, or acting on a `check-authoring.ps1` finding (canvas, size ladder, columns, deck grammar and YAML, the two check stages) | 2026-10-13 |
+| `.claude/slides.md` | anything under `website/slides/`, or acting on a `check-authoring.ps1` finding (canvas, size ladder, columns, deck grammar and YAML, the two check stages) | 2026-12-09 |
 | `.claude/github.md` | the org, template repos, the student link, org permissions, rosters, attendance or progress tracking | 2026-12-09 |
 | `.claude/week06-notes.md` | editing the week 6 deck or the globe dashboard under `website/apps/` (decisions, dashboard structure, open items) | 2026-10-14 |
 | `.claude/feedback.md` | the opt-in AI feedback job or exam grading (trigger, inputs, output, safety) | 2026-12-05 |

@@ -291,10 +291,10 @@ weeks:
     topic: "Beyond the course: applying what you have learned"
     steps: [1, 2, 3, 4, 5, 6, 7, 8]
     content: |
-      Synthesis and outlook rather than new methods.
-      We consolidate what you already have and hand you a clean runway into the exam.
+      Synthesis and outlook: a look back at the whole course, a primer on hierarchical models as the next step beyond it, and how frequentist results read in the light of what you know.
+      We close with a clean runway into the exam.
     goals:
       - "Name what you learned across the three blocks, and why the course was built this way."
+      - "Place complete, partial and no pooling on one spectrum, and tell the within from the between association."
       - "Read a classical regression table, since most of the literature you will meet reports one."
-      - "Use the tooling that makes the code and repository part of the exam grade straightforward."
       - "Know exactly what the exam asks for, how it is graded, and how AI use is declared in it."

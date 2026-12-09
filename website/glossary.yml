@@ -1762,3 +1762,113 @@
     The values of the parameters at which each [chain](#gl-chain) starts sampling.
     Stan draws them at random between $-2$ and $2$ by default, which can fail when a predictor is on a large raw scale, because the log-likelihood at the start is $-\infty$.
     Starting every coefficient at 0 plus a little noise avoids this and keeps the chains apart, so [R-hat](#gl-r-hat) still compares chains that began in different places.
+
+- term: "Grouping variable"
+  week: 12
+  tags: [data, model]
+  def: |
+    A variable that sorts observations into groups whose members share a context, such as respondents in countries or pupils in schools.
+    Observations in one group tend to have related residuals, so they carry less independent information than the same number of unrelated observations.
+  see: [gl-hierarchical-model]
+
+- term: "Hierarchical model"
+  week: 12
+  tags: [model]
+  def: |
+    A model whose group-level parameters, such as one intercept per country, are themselves drawn from a common distribution with parameters learned from the data.
+    Also called a multilevel model or a random effects model, it implements [partial pooling](#gl-partial-pooling).
+  see: [gl-random-intercept, gl-random-slope]
+
+- term: "Complete pooling"
+  week: 12
+  tags: [model]
+  def: |
+    Ignoring the [grouping variable](#gl-grouping-variable) and fitting one model to all observations, as if every group were the same.
+    It mixes the within-group and the between-group association, and its intervals are too narrow when observations within a group are related.
+
+- term: "No pooling"
+  week: 12
+  tags: [model]
+  def: |
+    Estimating each group separately, with one [dummy variable](#gl-dummy-variable) per group for the intercepts and, for the slopes, an [interaction term](#gl-interaction-term) with the grouping variable.
+    Each group's estimate rests on its own data alone, which makes the estimates for small groups noisy.
+  see: [gl-fixed-effects]
+
+- term: "Fixed effects"
+  week: 12
+  tags: [model, regression]
+  def: |
+    In applied social science, one [dummy variable](#gl-dummy-variable) per group, so that every difference between groups is absorbed and the remaining slopes describe the [within association](#gl-within-and-between-association) only.
+    No group-level predictor can be estimated next to them.
+    The term means different things in different fields, so look for the model equation.
+
+- term: "Partial pooling"
+  week: 12
+  tags: [model]
+  def: |
+    The middle ground between [complete pooling](#gl-complete-pooling) and [no pooling](#gl-no-pooling): every group gets its own estimate, pulled toward the average of all groups.
+    How strongly depends on how much data a group has and on how different the groups look, which the model learns from the data.
+  see: [gl-shrinkage, gl-hierarchical-model]
+
+- term: "Shrinkage"
+  week: 12
+  tags: [model, interpretation]
+  def: |
+    The pull of a group's estimate toward the average of all groups under [partial pooling](#gl-partial-pooling).
+    Small groups are pulled more than large ones, because their own data say less.
+
+- term: "Random intercept"
+  week: 12
+  tags: [model]
+  def: |
+    An intercept per group, $\alpha_j \sim \mathcal{N}(\bar\alpha, \tau)$, whose spread $\tau$ is a parameter with its own prior.
+    In `brms` it is written `(1 | group)`.
+  see: [gl-random-slope, gl-hierarchical-model]
+
+- term: "Random slope"
+  week: 12
+  tags: [model]
+  def: |
+    A slope per group drawn from a common normal distribution, so it is an [interaction term](#gl-interaction-term) with the grouping variable under [partial pooling](#gl-partial-pooling).
+    In `brms` it is written `(1 + x | group)`.
+  see: [gl-random-intercept]
+
+- term: "Within and between association"
+  week: 12
+  tags: [interpretation]
+  def: |
+    The within association compares observations in the same group, such as richer and poorer respondents in one country.
+    The between association compares group averages, such as richer and poorer countries.
+    The two can differ even in sign, and which one matters depends on the question.
+  see: [gl-simpson-s-paradox]
+
+- term: "Frequentist inference"
+  week: 12
+  tags: [probability, interpretation]
+  def: |
+    Inference that treats the parameter as fixed and the data as one of many possible samples, so its uncertainty statements are about how a procedure behaves under repeated sampling.
+    Bayesian inference instead treats the data as fixed and the parameter as uncertain.
+  see: [gl-confidence-interval, gl-p-value]
+
+- term: "Confidence interval"
+  week: 12
+  tags: [interpretation]
+  def: |
+    An interval built by a procedure that, in repeated samples, contains the true parameter a stated share of the time, usually 95 percent.
+    It is not a 95 percent probability that the parameter lies in this particular interval, which is what a posterior interval states.
+  see: [gl-frequentist-inference]
+
+- term: "Standard error"
+  week: 12
+  tags: [interpretation]
+  def: |
+    The standard deviation of an estimate across repeated samples, the frequentist measure of its precision.
+    With much data and weakly informative priors it is close to the posterior standard deviation, but it describes the procedure, not the parameter.
+
+- term: "P-value"
+  week: 12
+  tags: [interpretation]
+  def: |
+    The probability, if the parameter were zero, of an estimate at least as far from zero as the one observed.
+    It is not the probability that the null hypothesis is true.
+  see: [gl-frequentist-inference]

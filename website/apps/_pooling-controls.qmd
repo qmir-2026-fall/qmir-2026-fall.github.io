@@ -1,0 +1,38 @@
+<!--
+Inputs of the pooling dashboard, read by _pooling-engine.qmd.
+Included by apps/pooling.qmd and slides/week12.qmd.
+Every input cell references `poolReset`, so a click on the button rebuilds them at their defaults:
+both spreads at the model's own estimates, and all three kinds of line shown.
+-->
+
+```{ojs}
+//| label: pool-inputs
+//| echo: false
+viewof poolReset = Inputs.button("Back to the model's estimates")
+
+viewof poolTauA = (poolReset, Inputs.range([0.0001, 10], {
+  label: "Spread of intercepts",
+  value: poolTauHat.ta,
+  step: 0.0001,
+  transform: Math.log
+}))
+
+viewof poolTauB = (poolReset, Inputs.range([0.0001, 10], {
+  label: "Spread of slopes",
+  value: poolTauHat.tb,
+  step: 0.0001,
+  transform: Math.log
+}))
+
+poolLineColours = ({
+  [poolLineKinds.partial]: "steelblue",
+  [poolLineKinds.nopool]: "#E07B39",
+  [poolLineKinds.complete]: "#888"
+})
+
+viewof poolShow = (poolReset, Inputs.checkbox(Object.values(poolLineKinds), {
+  label: "Lines",
+  value: Object.values(poolLineKinds),
+  format: (x) => html`<span style="color: ${poolLineColours[x]}; font-weight: bold">${x}</span>`
+}))
+```

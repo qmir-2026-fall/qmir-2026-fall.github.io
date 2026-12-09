@@ -1,0 +1,96 @@
+---
+title: "How much should groups share?"
+description: "Move the spread of intercepts and slopes between countries, and watch partial pooling travel from one line for Europe to one line per country."
+echo: false
+toc: false
+page-layout: full
+---
+
+Respondents in ten EU member states, simulated, with trust in the EU against household income.
+Partial pooling gives each country its own line, but pulls it toward a European line.
+How strongly depends on two numbers, the spread of intercepts and the spread of slopes between countries, and on how much data each country has.
+This page goes with week 12, the primer on hierarchical models.
+
+::: {.grid}
+
+::: {.g-col-12 .g-col-lg-4}
+
+Both sliders start at the values the model itself estimates from the data.
+
+{{< include _pooling-controls.qmd >}}
+
+:::
+
+::: {.g-col-12 .g-col-lg-8}
+
+```{ojs}
+//| label: page-size
+poolWidth = 760
+poolHeight = 440
+```
+
+```{ojs}
+//| label: fig-pooling-page
+//| fig-cap: "Trust in the EU by income in ten member states, ordered by sample size. Blue lines are the partially pooled lines at the chosen spreads, orange lines fit each country on its own, the grey dashed line is one line for Europe."
+poolPanels()
+```
+
+```{ojs}
+//| label: readouts
+html`<table class="table table-sm">
+  <tbody>
+    <tr><td>Spread of intercepts</td><td><strong>${fmtTau(poolTauA)}</strong> (the model's estimate: ${fmtTau(poolTauHat.ta)})</td></tr>
+    <tr><td>Spread of slopes</td><td><strong>${fmtTau(poolTauB)}</strong> (the model's estimate: ${fmtTau(poolTauHat.tb)})</td></tr>
+    <tr><td>Complete-pooling slope</td><td>${poolComplete.b.toFixed(2)}</td></tr>
+  </tbody>
+</table>`
+```
+
+:::
+
+:::
+
+## Things to try {#sec-try}
+
+Predict first, then move a control.
+
+1. Drag the spread of slopes to its smallest value.
+   What happens to the ten blue lines, and which model from week 9 is this?
+2. Now drag the spread of intercepts to its smallest value as well.
+   Which line do the blue ones now coincide with, and why does it point the other way?
+3. Drag both spreads to their largest values.
+   Which lines do the blue ones now coincide with, and which model from week 10 is this?
+4. Between the ends, which countries move first, Malta or Germany, and why?
+5. Untick the partial pooling lines and compare the two ends of the spectrum on their own.
+
+**Back to the model's estimates** restores every control.
+
+## How the lines are computed {#sec-how}
+
+The page fits a linear model with a random intercept and a random slope per country:
+
+$$
+\begin{aligned}
+y_i &\sim \mathcal{N}(\alpha_{j[i]} + \beta_{j[i]} x_i, \sigma) \\
+\alpha_j &\sim \mathcal{N}(\bar\alpha, \tau_\alpha) \\
+\beta_j &\sim \mathcal{N}(\bar\beta, \tau_\beta)
+\end{aligned}
+$$ {#eq-mixed}
+
+For the two spreads you choose, it computes the European line $(\bar\alpha, \bar\beta)$ and the best guess of every country's line exactly.
+The intuition is a weighted average.
+For the slope, say, a country's line sits between its own least-squares slope $b_j$ and the European slope $\bar\beta$:
+
+$$
+\tilde\beta_j \approx w_j \, b_j + (1 - w_j) \, \bar\beta, \qquad w_j = \frac{\tau_\beta^2}{\tau_\beta^2 + V_j}
+$$ {#eq-shrinkage}
+
+$V_j$ is how uncertain the country's own slope is, large for a country with little data, so a small country gets a small weight and is pulled toward Europe.
+With both spreads at zero, every country is the same and the model is one line for everybody, complete pooling.
+With both spreads large, every weight approaches one and each country keeps its own line, no pooling.
+The "model's estimates" are the two spreads under which the data are most likely.
+
+A full Bayesian model, as on the slides, also gives the spreads a prior and a posterior, estimates $\sigma$, and lets intercepts and slopes be correlated.
+This page keeps it simpler: $\sigma$ is fixed at the residual standard deviation of the fixed-effects model, and intercepts and slopes are independent.
+
+{{< include _pooling-engine.qmd >}}

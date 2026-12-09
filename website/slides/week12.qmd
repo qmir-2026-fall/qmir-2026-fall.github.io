@@ -1,0 +1,1600 @@
+---
+title: "Week 12: Beyond the course: applying what you have learned"
+---
+
+<!-- Week 12, the last session (9 Dec 2026). The exam opens at 15:30, as the session ends.
+
+     Arc and time budget (90 min):
+       0  Evaluation reminder                    2 min
+       1  The journey: recap of weeks 1 to 11    20 min
+       2  A primer on hierarchical models        30 min
+       3  Two frameworks, one judgement          16 min
+       4  The exam                               16 min
+          Thanks and questions                    6 min
+
+     If behind, cut in this order: the dashboard slide (sec-pooling-dashboard), the
+     translation table (sec-translation), the second week-by-week slide. Never compress.
+
+     Data: the primer uses a simulated survey of trust in the EU by income in ten member
+     states, written once to data/week12-trust.csv. The frameworks block reuses the week 8
+     V-Dem data and its cached fit (data/week08-fit.rds), never refitted. All fits are cached
+     in data/week12-fit-*.rds through brm(file = ...). -->
+
+```{r}
+#| label: setup
+#| include: false
+
+start_time <- Sys.time()
+
+library(tidyverse) # wrangling and visualization
+library(here) # project-root-relative paths
+library(brms) # Bayesian regression via Stan
+library(broom.mixed) # tidy model output
+library(patchwork) # multi-panel figures
+library(kableExtra) # table styling
+
+# _quarto.yml is a project-root marker, so anchor here() at the repo root.
+here::i_am("website/slides/week12.qmd")
+
+# rstan does not build against the installed StanHeaders, cmdstanr does.
+options(brms.backend = "cmdstanr")
+
+# Shared palette, as in every deck of the course.
+col_1 <- "steelblue"
+col_2 <- "#E07B39"
+col_3 <- "#7B3F9E"
+col_4 <- "goldenrod3"
+
+# Print missing values as empty cells.
+options(knitr.kable.NA = "")
+
+# Median and 90 percent interval, rounded for inline use.
+q3 <- function(v, digits = 2) {
+  round(quantile(v, c(0.05, 0.5, 0.95)), digits)
+}
+```
+
+```{r}
+#| label: data-trust
+#| include: false
+
+# Simulated survey: trust in the EU (0 to 10) by household income, in ten member
+# states of very different sample size. Income is standardised across Europe.
+# Within every country richer respondents trust the EU more (slope about 0.6),
+# but richer member states trust it less on average (slope of the country means
+# about -1.2), so one Europe-wide line points the wrong way for individuals.
+trust_csv <- here("website", "slides", "data", "week12-trust.csv")
+
+if (!file.exists(trust_csv)) {
+  set.seed(2026)
+  countries <- tibble(
+    country = c(
+      "Germany",
+      "France",
+      "Italy",
+      "Poland",
+      "Spain",
+      "Sweden",
+      "Hungary",
+      "Austria",
+      "Estonia",
+      "Malta"
+    ),
+    n = c(90, 80, 70, 60, 50, 30, 20, 15, 8, 5),
+    income_mean = c(1.1, 0.6, -0.1, -1.1, -0.2, 1.3, -1.3, 1.5, -0.6, 0.2)
+  ) |>
+    mutate(
+      u = rnorm(n(), 0, 0.4),
+      v = rnorm(n(), 0, 0.2)
+    )
+  countries |>
+    uncount(n, .remove = FALSE) |>
+    mutate(
+      income = income_mean + rnorm(n(), 0, 0.6),
+      trust = 5.6 -
+        1.2 * income_mean +
+        u +
+        (0.6 + v) * (income - income_mean) +
+        rnorm(n(), 0, 1.1),
+      income = round(income, 2),
+      trust = round(trust, 1)
+    ) |>
+    select(country, income, trust) |>
+    write_csv(trust_csv)
+}
+
+trust <- read_csv(trust_csv, show_col_types = FALSE) |>
+  mutate(country = fct_reorder(country, country, .fun = length, .desc = TRUE))
+
+country_sizes <- trust |>
+  count(country)
+
+# Facet labels with the sample size, in the same order as the countries.
+trust <- trust |>
+  add_count(country) |>
+  mutate(
+    panel = fct_reorder(paste0(country, " (n = ", n, ")"), n, .desc = TRUE)
+  ) |>
+  select(-n)
+panel_lookup <- distinct(trust, country, panel)
+
+country_means <- trust |>
+  group_by(country) |>
+  summarise(n = n(), income = mean(income), trust = mean(trust))
+```
+
+```{r}
+#| label: fits-trust
+#| include: false
+
+fit_file <- function(name) {
+  here("website", "slides", "data", paste0("week12-fit-", name))
+}
+
+# Complete pooling: one line for Europe.
+fit_complete <- brm(
+  trust ~ 0 + Intercept + income,
+  data = trust,
+  family = gaussian(),
+  prior = c(
+    prior(normal(5, 2), class = "b", coef = "Intercept"),
+    prior(normal(0, 1), class = "b", coef = "income"),
+    prior(exponential(1), class = "sigma")
+  ),
+  chains = 4,
+  cores = 4,
+  seed = 2026,
+  refresh = 0,
+  file = fit_file("complete"),
+  file_refit = "on_change"
+)
+
+# No pooling of intercepts (fixed effects): one dummy per country, one common slope.
+fit_fe <- brm(
+  trust ~ 0 + country + income,
+  data = trust,
+  family = gaussian(),
+  prior = c(
+    prior(normal(5, 2), class = "b"),
+    prior(normal(0, 1), class = "b", coef = "income"),
+    prior(exponential(1), class = "sigma")
+  ),
+  chains = 4,
+  cores = 4,
+  seed = 2026,
+  refresh = 0,
+  file = fit_file("fe"),
+  file_refit = "on_change"
+)
+
+# No pooling at all: an intercept and a slope per country (the week 10 interaction).
+slope_coefs <- paste0("country", levels(trust$country), ":income")
+fit_nopool <- brm(
+  trust ~ 0 + country + country:income,
+  data = trust,
+  family = gaussian(),
+  prior = c(
+    prior(normal(5, 2), class = "b"),
+    set_prior("normal(0, 1)", class = "b", coef = slope_coefs),
+    prior(exponential(1), class = "sigma")
+  ),
+  chains = 4,
+  cores = 4,
+  seed = 2026,
+  refresh = 0,
+  file = fit_file("nopool"),
+  file_refit = "on_change"
+)
+
+# Partial pooling of intercepts: random intercepts.
+fit_ri <- brm(
+  trust ~ 0 + Intercept + income + (1 | country),
+  data = trust,
+  family = gaussian(),
+  prior = c(
+    prior(normal(5, 2), class = "b", coef = "Intercept"),
+    prior(normal(0, 1), class = "b", coef = "income"),
+    prior(exponential(1), class = "sd"),
+    prior(exponential(1), class = "sigma")
+  ),
+  chains = 4,
+  cores = 4,
+  seed = 2026,
+  refresh = 0,
+  iter = 4000,
+  control = list(adapt_delta = 0.95),
+  file = fit_file("ri"),
+  file_refit = "on_change"
+)
+
+# Partial pooling of intercepts and slopes: random intercepts and random slopes.
+fit_rs <- brm(
+  trust ~ 0 + Intercept + income + (1 + income | country),
+  data = trust,
+  family = gaussian(),
+  prior = c(
+    prior(normal(5, 2), class = "b", coef = "Intercept"),
+    prior(normal(0, 1), class = "b", coef = "income"),
+    prior(exponential(1), class = "sd"),
+    prior(lkj(2), class = "cor"),
+    prior(exponential(1), class = "sigma")
+  ),
+  chains = 4,
+  cores = 4,
+  seed = 2026,
+  refresh = 0,
+  iter = 4000,
+  control = list(adapt_delta = 0.95),
+  file = fit_file("rs"),
+  file_refit = "on_change"
+)
+
+# Posterior draws of the income slope (and the group standard deviations) per model.
+draws_complete <- as_draws_df(fit_complete)
+draws_fe <- as_draws_df(fit_fe)
+draws_ri <- as_draws_df(fit_ri)
+draws_rs <- as_draws_df(fit_rs)
+
+slope_complete <- q3(draws_complete$b_income)
+slope_fe <- q3(draws_fe$b_income)
+slope_ri <- q3(draws_ri$b_income)
+slope_rs <- q3(draws_rs$b_income)
+tau_ri <- q3(draws_ri$sd_country__Intercept)
+tau_rs_slope <- q3(draws_rs$sd_country__income)
+
+# Country-specific lines over each country's observed income range.
+line_grid <- trust |>
+  group_by(country) |>
+  summarise(lo = min(income), hi = max(income)) |>
+  mutate(income = map2(lo, hi, \(a, b) seq(a, b, length.out = 20))) |>
+  select(country, income) |>
+  unnest(income)
+
+line_median <- function(fit, newdata, label, re_formula = NULL) {
+  newdata |>
+    mutate(
+      trust = apply(
+        posterior_epred(fit, newdata = newdata, re_formula = re_formula),
+        2,
+        median
+      ),
+      model = label
+    )
+}
+
+pooling_lines <- bind_rows(
+  line_median(fit_complete, line_grid, "Complete pooling"),
+  line_median(fit_nopool, line_grid, "No pooling"),
+  line_median(fit_rs, line_grid, "Partial pooling")
+) |>
+  mutate(
+    model = factor(
+      model,
+      levels = c("Complete pooling", "No pooling", "Partial pooling")
+    )
+  ) |>
+  left_join(panel_lookup, by = "country")
+
+# Country slopes under no pooling and partial pooling, for Malta in the prose.
+slope_country <- function(country_name) {
+  nopool <- as_draws_df(fit_nopool)[[paste0(
+    "b_country",
+    country_name,
+    ":income"
+  )]]
+  partial <- draws_rs$b_income +
+    draws_rs[[paste0("r_country[", country_name, ",income]")]]
+  list(nopool = round(median(nopool), 2), partial = round(median(partial), 2))
+}
+malta <- slope_country("Malta")
+germany <- slope_country("Germany")
+```
+
+```{r}
+#| label: fits-vdem
+#| include: false
+
+vdem <- read_csv(
+  here("website", "slides", "data", "week08-vdem-2019.csv"),
+  show_col_types = FALSE
+)
+mena <- vdem |>
+  filter(region == "Middle East, North Africa")
+
+# The week 8 model, read from its cache, never refitted.
+fit_vdem <- readRDS(here("website", "slides", "data", "week08-fit.rds"))
+
+# The same model, with the same priors, on the 21 countries of one region only.
+fit_mena <- brm(
+  integrity ~ 0 + Intercept + democracy,
+  data = mena,
+  family = gaussian(),
+  prior = c(
+    prior(normal(50, 20), class = "b", coef = "Intercept"),
+    prior(normal(0, 0.5), class = "b", coef = "democracy"),
+    prior(exponential(0.05), class = "sigma")
+  ),
+  chains = 4,
+  cores = 4,
+  seed = 2026,
+  refresh = 0,
+  file = here("website", "slides", "data", "week12-fit-mena"),
+  file_refit = "on_change"
+)
+
+ols_vdem <- lm(integrity ~ democracy, data = vdem)
+ols_mena <- lm(integrity ~ democracy, data = mena)
+
+# One row per coefficient and framework, 95 percent intervals in both.
+tidy_bayes <- function(fit) {
+  draws <- as_draws_df(fit)
+  tibble(
+    term = c("Intercept", "democracy"),
+    estimate = c(median(draws$b_Intercept), median(draws$b_democracy)),
+    spread = c(sd(draws$b_Intercept), sd(draws$b_democracy)),
+    conf.low = c(
+      quantile(draws$b_Intercept, 0.025),
+      quantile(draws$b_democracy, 0.025)
+    ),
+    conf.high = c(
+      quantile(draws$b_Intercept, 0.975),
+      quantile(draws$b_democracy, 0.975)
+    ),
+    framework = "Bayesian"
+  )
+}
+
+tidy_ols <- function(fit) {
+  tidy(fit, conf.int = TRUE, conf.level = 0.95) |>
+    mutate(
+      term = if_else(term == "(Intercept)", "Intercept", term),
+      framework = "Frequentist"
+    ) |>
+    select(
+      term,
+      estimate,
+      spread = std.error,
+      conf.low,
+      conf.high,
+      p.value,
+      framework
+    )
+}
+
+coefs_vdem <- bind_rows(tidy_bayes(fit_vdem), tidy_ols(ols_vdem))
+coefs_mena <- bind_rows(tidy_bayes(fit_mena), tidy_ols(ols_mena))
+
+slope_vdem_bayes <- coefs_vdem |>
+  filter(term == "democracy", framework == "Bayesian")
+slope_vdem_ols <- coefs_vdem |>
+  filter(term == "democracy", framework == "Frequentist")
+slope_mena_ols <- coefs_mena |>
+  filter(term == "democracy", framework == "Frequentist")
+slope_mena_bayes <- coefs_mena |>
+  filter(term == "democracy", framework == "Bayesian")
+
+# Posterior probability that the slope is positive.
+draws_vdem <- as_draws_df(fit_vdem)
+p_pos_vdem <- mean(draws_vdem$b_democracy > 0)
+
+# 90, 95 and 99 percent intervals per coefficient and framework, for the coefficient plot.
+coef_levels <- map(c(0.90, 0.95, 0.99), \(lvl) {
+  a <- (1 - lvl) / 2
+  ci <- confint(ols_vdem, level = lvl)
+  tibble(
+    term = rep(c("Intercept", "democracy"), 2),
+    framework = rep(c("Bayesian", "Frequentist"), each = 2),
+    low = c(
+      quantile(draws_vdem$b_Intercept, a),
+      quantile(draws_vdem$b_democracy, a),
+      ci[1, 1],
+      ci[2, 1]
+    ),
+    high = c(
+      quantile(draws_vdem$b_Intercept, 1 - a),
+      quantile(draws_vdem$b_democracy, 1 - a),
+      ci[1, 2],
+      ci[2, 2]
+    ),
+    level = paste0(lvl * 100, "%")
+  )
+}) |>
+  list_rbind()
+```
+
+## Before we start: the course evaluation {#sec-evaluation}
+
+::: notes
+Keep it to one minute.
+Most have done it, but there were too few responses for results, so the evaluation was extended by a week.
+Ask everyone to check, also those who think they already did.
+:::
+
+- The course evaluation has been **extended by one week**.
+- Please check whether you can still fill it in, even if you think you already did.
+- It takes a few minutes, and too few responses means no results at all.
+- **Thank you** to everyone who already took part.
+
+## Today {#sec-today}
+
+::: notes
+Give the arc in one breath.
+No homework today, the exam opens as the session ends.
+:::
+
+1. **The journey:** what you learned in eleven weeks, and why.
+2. **A primer on hierarchical models**, the session we could not have this term.
+3. **Two frameworks, one judgement:** reading frequentist results.
+4. **The exam:** what it asks, how it is graded, how to work on it.
+
+# The journey {#sec-journey}
+
+## Where you started, where you are {#sec-then-now .smaller}
+
+::: notes
+Point back to week 1: the full 8-step analysis shown at speed, with the warning that nobody was expected to understand it.
+Today every line of that analysis is something they have done themselves.
+Say it plainly: I am proud of you, and you should be too.
+Eleven weeks of a method most social science students meet only in a master's programme, with weekly homework, and you stayed.
+:::
+
+:::: {.columns}
+
+::: {.column width="50%"}
+**Week 1**
+
+- A terminal was a strange black window.
+- A whole Bayesian analysis ran past in ten minutes.
+- "**You are not expected to understand this yet.**"
+:::
+
+::: {.column width="50%"}
+**Week 12**
+
+- You write reproducible notebooks and keep them under version control.
+- You state an estimand, write a model card, defend priors, check chains, read posteriors.
+- You ran all eight steps yourself, on real data, more than once.
+:::
+
+::::
+
+. . .
+
+::: {.callout-tip}
+**Be proud of having stuck with it.**
+This is a demanding method, taught from first principles, with homework every week.
+You stayed, and it shows in your work.
+:::
+
+## Three blocks, one direction {#sec-three-blocks .smaller}
+
+::: notes
+The constructive alignment, said aloud: every block exists because the exam needs it.
+Tools first, so that later weeks could spend their time on thinking.
+Logic second, so that the models are not black boxes.
+Models last, always walked through the same eight steps.
+:::
+
+::: {.small}
+| Block | Weeks | What | Why |
+|:--|:--|:--|:--|
+| Orientation | 1 | Statistics in a nutshell, one analysis end to end | See the whole shape before the parts |
+| Scientific programming | 2 to 5 | Quarto, Git, GitHub, R, the tidyverse, ggplot2 | Work that others (and you, later) can read, rerun and check |
+| The logic of Bayesian inference | 6 and 7 | Probability, counting the ways, Bayes' rule, MCMC | Know what the machine does before you trust it |
+| Applied modelling | 8 to 11 | Linear regression, controls, interactions, logit and probit | Answer substantive questions, honestly hedged |
+
+: The four parts of the course, in the order they were taught, and the reason for each. {#tbl-three-blocks}
+:::
+
+. . .
+
+Every homework practised the steps taught so far, and the exam runs all eight.
+
+## Week by week, part 1 {#sec-week-by-week-1 .smaller}
+
+::: notes
+Do not read the table.
+Pick two rows and say why they mattered later.
+Point at the last column: every deck stays online, so the slides are the starting point, and the reading goes deeper.
+:::
+
+::: {.xsmall}
+| Week | What we did | Why | Go deeper |
+|:--|:--|:--|:--|
+| 1 | Statistics as counting, signal and noise, one analysis in eight steps | The map before the territory | @mcelreath2020rethinking-ch1 |
+| 2 | Positron, Quarto, Git and GitHub | Literate, versioned, shareable work | @knuth1984literate, @wickham2023r4ds-quarto |
+| 3 | Objects, functions, data types and structures, reading errors | Everything in R is an object, everything that happens is a function call | @wickham2023r4ds-whole-game |
+| 4 | The tidyverse: read, tidy, transform, join, summarise | Step 2, the data summary, as a pipeline | @wickham2023r4ds |
+| 5 | The grammar of graphics, and what makes a figure honest | Step 2 as a figure, and every check after it | @wickham2023ggplot2, @tufte1983visual |
+| 6 | Probability, the globe toss, counting the ways, Bayes' rule | The logic behind step 3 | @mcelreath2020rethinking-ch2 |
+
+: Weeks 1 to 6: content, purpose and where to read further. {#tbl-weeks-1}
+:::
+
+## Week by week, part 2 {#sec-week-by-week-2 .smaller}
+
+::: notes
+Same move: one or two rows, and the reading column.
+Week 9 and week 10 come back today: the dummies and the interaction are the two ends of the pooling story.
+:::
+
+::: {.xsmall}
+| Week | What we did | Why | Go deeper |
+|:--|:--|:--|:--|
+| 7 | Monte Carlo, Metropolis, Hamiltonian Monte Carlo, diagnostics | The machinery of step 5 and the checks of step 6a | @mcelreath2020rethinking-ch9 |
+| 8 | Bivariate regression, all eight steps, Gauss-Markov | A whole analysis on one real model | @mcelreath2020rethinking-ch4 |
+| 9 | Controls, DAGs, dummies, model comparison with LOO | Which controls, and why a control is a claim | @mcelreath2020rethinking-ch5, @mcelreath2020rethinking-ch6 |
+| 10 | Interaction terms, moderation, marginal effects | A slope that depends on context | @brambor2006understanding, @mcelreath2020rethinking-ch8 |
+| 11 | Link functions, logit and probit, priors on the log-odds scale | Outcomes that are yes or no | @mcelreath2020rethinking-ch10, @mcelreath2020rethinking-ch11 |
+
+: Weeks 7 to 11: content, purpose and where to read further. {#tbl-weeks-2}
+:::
+
+. . .
+
+**Every deck stays online.**
+When a thesis needs one of these tools, start from its slides, then read on.
+
+## The big ideas, sorted {#sec-big-ideas .smaller}
+
+::: notes
+These are the sentences to remember after the details fade.
+Each comes with the weeks where it appeared, so they know where to look it up.
+:::
+
+::: {.xsmall}
+| Idea | In one sentence | Weeks |
+|:--|:--|:--|
+| Statistics is counting | Count the ways the data could have arisen, and how much we counted tells us how uncertain we still are | 1, 6, 7 |
+| Signal and noise | Learning from data means separating what is systematic from what is chance, with an estimand, an estimator and an estimate | 1, 8 |
+| Uncertainty is the answer | A parameter we do not know gets a probability distribution, which is why we work Bayesian | 6, 8 |
+| Simulation replaces mathematics | When a calculation is too hard, draw from it: samples, chains, lines, priors | 6, 7, 8, 11 |
+| Models generate data | A model card is a recipe that produces whole datasets, so we can check it before and after fitting | 8, 9, 11 |
+| Literate, versioned work | Prose, code and results in one document, with a history anyone can follow | 2 |
+
+: Six ideas that run through the whole course, and the weeks where they appeared. {#tbl-big-ideas}
+:::
+
+## How information travels {#sec-information .smaller}
+
+::: notes
+The other way to tell the course: follow a piece of information.
+It is stored, cleaned, shown, combined with what we knew before, summarised by draws, and read back as an answer.
+Each arrow is a week.
+:::
+
+```{r}
+#| label: fig-information
+#| fig-cap: "The path of information through an analysis, with the weeks that taught each stage. Data are stored and cleaned, shown, combined with prior knowledge into a posterior, summarised by draws, and read back as an answer on the scale of the outcome."
+#| fig-height: 2.6
+#| fig-width: 10
+#| dpi: 500
+#| echo: false
+
+stages <- tibble(
+  x = 1:6,
+  label = c(
+    "Stored\nobjects, vectors,\ndata frames",
+    "Cleaned\ntidy data,\npipelines",
+    "Shown\nfigures,\ntables",
+    "Combined\nprior x likelihood\n= posterior",
+    "Summarised\ndraws from\nMCMC",
+    "Read back\nan answer\nwith uncertainty"
+  ),
+  weeks = c("week 3", "week 4", "week 5", "week 6", "week 7", "weeks 8 to 11")
+)
+
+ggplot(stages, aes(x = x, y = 0)) +
+  geom_segment(
+    data = tibble(x = 1:5 + 0.36, xend = 2:6 - 0.36),
+    aes(x = x, xend = xend, y = 0, yend = 0),
+    arrow = arrow(length = unit(0.2, "cm"), type = "closed"),
+    colour = "grey40"
+  ) +
+  geom_label(
+    aes(label = label),
+    size = 3.4,
+    label.padding = unit(0.45, "lines"),
+    fill = "white"
+  ) +
+  geom_text(
+    aes(y = -0.75, label = weeks),
+    size = 3.4,
+    colour = col_1,
+    fontface = "bold"
+  ) +
+  coord_cartesian(xlim = c(0.5, 6.5), ylim = c(-1, 0.8)) +
+  theme_void()
+```
+
+. . .
+
+Today adds one more stage: **sharing information between groups**.
+
+## One model card, growing {#sec-model-card-grew .smaller}
+
+::: notes
+The same card all term, one line at a time.
+Week 11 changed the outcome distribution and the link, nothing else.
+The last line is today's hook: a prior whose own parameters are learned from the data.
+:::
+
+$$
+\begin{aligned}
+&\text{week 8:} && y_i \sim \mathcal{N}(\mu_i, \sigma), \quad \mu_i = \alpha + \beta x_i \\
+&\text{week 9:} && \mu_i = \alpha + \beta_1 x_i + \beta_2 c_i \\
+&\text{week 10:} && \mu_i = \alpha + \beta_1 x_i + \beta_2 z_i + \beta_3 \, x_i z_i \\
+&\text{week 11:} && y_i \sim \text{Bernoulli}(p_i), \quad \operatorname{logit}(p_i) = \alpha + \beta_1 x_i + \dots
+\end{aligned}
+$$ {#eq-card-grew}
+
+. . .
+
+**Today, one more line:** an intercept per group, $\alpha_{j[i]}$, with a prior whose spread the model learns.
+
+$$
+\alpha_j \sim \mathcal{N}(\bar\alpha, \tau)
+$$ {#eq-card-today}
+
+## The eight steps {#sec-workflow-recap .smaller}
+
+::: notes
+Say it once more: this table is the exam.
+Every step must be visible somewhere in the repository, the PDF carries the argument.
+:::
+
+{{< include _workflow-8step.qmd >}}
+
+# A primer on hierarchical models {#sec-multilevel}
+
+## Grouped data {#sec-grouped-data .smaller}
+
+::: notes
+Simulated data, say so: a stylised survey, not Eurobarometer.
+Name the two levels: respondents (level 1) inside countries (level 2).
+Point at Malta and Estonia: very few respondents.
+Callout first: nothing today is needed for the exam.
+:::
+
+::: {.callout-important}
+**An outlook, not exam material.**
+Everything the exam needs is in weeks 1 to 11.
+:::
+
+:::: {.columns}
+
+::: {.column width="60%"}
+```{r}
+#| label: fig-ml-data
+#| fig-cap: "Simulated survey of trust in the EU (0 to 10) in ten member states, one point per respondent. Samples range from 90 respondents in Germany to 5 in Malta."
+#| fig-height: 4
+#| fig-width: 6
+#| dpi: 500
+#| echo: false
+
+ggplot(trust, aes(x = trust, y = fct_rev(country))) +
+  geom_jitter(
+    height = 0.2,
+    width = 0,
+    alpha = 0.4,
+    colour = col_1,
+    size = 1.2
+  ) +
+  geom_text(
+    data = country_sizes,
+    aes(x = 10.6, y = fct_rev(country), label = paste0("n = ", n)),
+    size = 3.2,
+    hjust = 1
+  ) +
+  scale_x_continuous(limits = c(0, 10.6), breaks = seq(0, 10, 2)) +
+  theme_classic() +
+  labs(x = "Trust in the EU (0 to 10)", y = NULL)
+```
+:::
+
+::: {.column width="40%"}
+- **Level 1:** `r nrow(trust)` respondents.
+- **Level 2:** 10 countries, the **grouping variable**.
+- Same shape: pupils in schools, voters in districts, MEPs in party groups, country-years in countries.
+:::
+
+::::
+
+## Why groups matter: independence {#sec-independence .smaller}
+
+::: notes
+Callback to week 8, A5: one country's error term tells us nothing about another's.
+Here: one Maltese respondent's residual tells us a lot about the next Maltese respondent's.
+Respondents in one country share a media system, a government, a history.
+Consequence: fewer independent pieces of information than rows, so intervals that ignore it are too narrow.
+:::
+
+Week 8, assumption **A5**: one observation's error term tells us nothing about another's.
+
+. . .
+
+- Respondents in the same country share a government, a media system, a history.
+- Their residuals move together, so five Maltese respondents carry **less new information** than five independent Europeans.
+
+. . .
+
+::: {.callout-warning}
+**Ignoring the groups makes us too certain.**
+The model counts every row as fresh information, so its intervals come out too narrow.
+:::
+
+## Within and between {#sec-within-between .smaller}
+
+::: notes
+Callback to week 9: Simpson's paradox, the same data telling two stories.
+Within every country, richer respondents trust the EU more (coloured lines).
+Between countries, richer member states trust it less (big points, dashed line through all respondents).
+The ecological fallacy is reading the dashed line as a statement about individuals.
+Neither line is wrong: they answer different questions.
+:::
+
+:::: {.columns}
+
+::: {.column width="55%"}
+```{r}
+#| label: fig-within-between
+#| fig-cap: "The same respondents, two associations. Within each country (coloured lines) richer respondents trust the EU more. Across countries (large points, one per country mean) richer member states trust it less, and one line through everybody (dashed) follows the between-country pattern."
+#| fig-height: 4.4
+#| fig-width: 5.6
+#| dpi: 500
+#| echo: false
+
+ggplot(trust, aes(x = income, y = trust, colour = country)) +
+  geom_point(alpha = 0.3, size = 1) +
+  geom_smooth(method = "lm", formula = y ~ x, se = FALSE, linewidth = 0.8) +
+  geom_smooth(
+    aes(group = 1),
+    method = "lm",
+    formula = y ~ x,
+    se = FALSE,
+    colour = "black",
+    linetype = "dashed",
+    linewidth = 1
+  ) +
+  geom_point(
+    data = country_means,
+    size = 4,
+    shape = 21,
+    fill = "white",
+    stroke = 1.2
+  ) +
+  geom_text(
+    data = country_means,
+    aes(label = country),
+    size = 2.8,
+    vjust = -1.2,
+    show.legend = FALSE
+  ) +
+  scale_colour_viridis_d(end = 0.9) +
+  theme_classic() +
+  theme(legend.position = "none") +
+  labs(x = "Household income (standardised)", y = "Trust in the EU")
+```
+:::
+
+::: {.column width="45%"}
+- **Within:** does a richer person trust the EU more than a poorer person **in the same country**?
+- **Between:** do richer **countries** trust the EU less?
+
+::: {.fragment}
+
+**Which one is "right" depends on the question.**
+An individual-level theory asks the within question, a country-level theory the between question.
+One line through everybody mixes the two.
+:::
+:::
+
+::::
+
+## A spectrum of pooling {#sec-spectrum .smaller}
+
+::: notes
+Pooling means sharing information between groups.
+tau is the standard deviation of the country intercepts around the European mean.
+Two ends you already know, one middle ground that is new.
+At zero, all countries are the same.
+At infinity, they have nothing to say about each other.
+:::
+
+:::: {.columns}
+
+::: {.column width="33%"}
+**Complete pooling**
+
+- One line for Europe.
+- Countries are ignored.
+- `trust ~ income`
+- $\tau = 0$
+:::
+
+::: {.column width="33%"}
+**Partial pooling**
+
+- A line per country, pulled toward the European average.
+- Countries learn from each other.
+- `trust ~ income + (1 | country)`
+- $\tau$ **estimated**
+:::
+
+::: {.column width="33%"}
+**No pooling**
+
+- A line per country, on its own.
+- Countries ignore each other.
+- `trust ~ income + country`
+- $\tau \to \infty$
+:::
+
+::::
+
+. . .
+
+Partial pooling is the **middle ground**, and the data decide where on the spectrum it sits.
+
+## Complete pooling {#sec-complete-pooling .smaller}
+
+::: notes
+Week 8, nothing new.
+The slope is negative: the line follows the between-country pattern, because most of the spread in income is between countries.
+For an individual-level question this is the wrong answer, with intervals that are too narrow.
+:::
+
+$$
+\begin{aligned}
+y_i &\sim \mathcal{N}(\mu_i, \sigma) && \text{outcome distribution} \\
+\mu_i &= \alpha + \beta x_i && \text{linear predictor}
+\end{aligned}
+$$ {#eq-complete}
+
+. . .
+
+- One intercept and one slope for all `r nrow(trust)` respondents.
+- Slope of income: **`r slope_complete[2]`** (90 percent interval `r slope_complete[1]` to `r slope_complete[3]`).
+- A **negative** slope, although within every country it is positive: the line mixes within and between.
+
+## No pooling: fixed effects are dummies {#sec-no-pooling .smaller}
+
+::: notes
+Week 9 and 10: dummy coding.
+One dummy per country is exactly what applied papers call country fixed effects.
+Every country gets its own intercept, so all differences between countries are absorbed.
+What is left for the slope is the within variation only.
+Price 1: no country-level predictor can be estimated, the dummies absorb it.
+Price 2: Malta's intercept rests on five people.
+:::
+
+$$
+\begin{aligned}
+y_i &\sim \mathcal{N}(\mu_i, \sigma) && \text{outcome distribution} \\
+\mu_i &= \alpha_{j[i]} + \beta x_i && \text{linear predictor, one intercept per country } j
+\end{aligned}
+$$ {#eq-fe}
+
+. . .
+
+- In R: `trust ~ income + country`, the **dummy variables** of week 9.
+- Applied papers call this **country fixed effects**.
+- Slope of income: **`r slope_fe[2]`** (`r slope_fe[1]` to `r slope_fe[3]`), the **within** association only.
+
+. . .
+
+::: {.callout-note}
+**Two prices.**
+The dummies absorb every country-level predictor, so "richer countries" can no longer be studied.
+And each country's intercept rests on its own data alone, five people for Malta.
+:::
+
+## Partial pooling: random intercepts {#sec-partial-pooling .smaller}
+
+::: notes
+The one new line: the country intercepts come from a common normal distribution.
+That line lets countries borrow information from each other.
+Germany, 90 respondents, hardly moves.
+Malta, 5, is pulled toward the European mean.
+tau is not chosen by us: it is a parameter, with its own prior, and the posterior says how different the countries look.
+Priors can have priors: that is all the technical detail today.
+:::
+
+$$
+\begin{aligned}
+y_i &\sim \mathcal{N}(\mu_i, \sigma) && \text{outcome distribution} \\
+\mu_i &= \alpha_{j[i]} + \beta x_i && \text{linear predictor} \\
+\alpha_j &\sim \mathcal{N}(\bar\alpha, \tau) && \text{the new line: countries share a distribution} \\
+\tau &\sim \text{Exponential}(1) && \text{prior on how different countries are}
+\end{aligned}
+$$ {#eq-ri}
+
+. . .
+
+- In `brms`: `trust ~ income + (1 | country)`, a **random intercept**.
+- **Small groups borrow strength:** a country with little data is pulled toward the European mean, a country with much data keeps its own.
+
+. . .
+
+::: {.callout-tip}
+**You do not choose $\tau$, the model learns it.**
+How different the countries look decides how much they are pooled.
+Here $\tau$ is about **`r tau_ri[2]`** (`r tau_ri[1]` to `r tau_ri[3]`), and the slope of income **`r slope_ri[2]`**.
+:::
+
+## Three lines per country {#sec-pooling-facets .smaller}
+
+::: notes
+Read one panel first: Germany.
+No pooling and partial pooling coincide, 90 respondents are plenty.
+Then Malta: the orange line is steep and rests on five points, the blue line is pulled toward the European pattern.
+The grey dashed line is the same in every panel, and points the wrong way everywhere.
+Interactive version on the next slide and at apps/pooling.qmd.
+:::
+
+```{r}
+#| label: fig-pooling-facets
+#| fig-cap: "Trust in the EU by income in each country, with three fitted lines. Complete pooling (grey, dashed) is one line for Europe. No pooling (orange) fits each country on its own. Partial pooling (blue, random intercepts and slopes) pulls each country toward the European pattern, the more so the fewer respondents it has. Panels are ordered by sample size."
+#| fig-height: 4.3
+#| fig-width: 10
+#| dpi: 500
+#| echo: false
+
+ggplot(trust, aes(x = income, y = trust)) +
+  geom_point(alpha = 0.3, size = 0.9, colour = "grey40") +
+  geom_line(
+    data = pooling_lines,
+    aes(colour = model, linetype = model, linewidth = model)
+  ) +
+  facet_wrap(~panel, nrow = 2) +
+  scale_colour_manual(values = c("grey50", col_2, col_1)) +
+  scale_linetype_manual(values = c("dashed", "solid", "solid")) +
+  scale_linewidth_manual(values = c(0.7, 0.7, 1.3)) +
+  theme_classic() +
+  theme(legend.position = "bottom") +
+  labs(
+    x = "Household income (standardised)",
+    y = "Trust in the EU",
+    colour = NULL,
+    linetype = NULL,
+    linewidth = NULL
+  )
+```
+
+Malta's slope: **`r malta$nopool`** on its own, **`r malta$partial`** pooled.
+Germany's: `r germany$nopool` and `r germany$partial`.
+Move the pooling yourself on the **[interactive dashboard](../apps/pooling.qmd)**.
+
+## Try it: how much pooling? {#sec-pooling-dashboard .smaller}
+
+::: notes
+Needs internet: the plotting library loads from a CDN.
+Offline, stay on the previous slide and point to apps/pooling.qmd.
+The dashboard simulates its own data from the same recipe, so the numbers differ slightly from the brms fit.
+Both sliders start at the model's estimates.
+Drag the spread of slopes to the left end: every country gets the same slope, parallel lines, the fixed-effects picture.
+Then drag the spread of intercepts to the left end too: all blue lines fall onto the grey dashed line, complete pooling.
+Drag both to the right end: every country is on its own, the no-pooling lines.
+Watch Malta and Estonia move first, Germany last.
+Untick the blue lines to compare the two ends alone.
+:::
+
+::: {.pooling-dashboard}
+
+:::: {.columns}
+
+::: {.column width="40%"}
+::: {.xsmall}
+{{< include ../apps/_pooling-controls.qmd >}}
+:::
+:::
+
+::: {.column width="60%"}
+```{ojs}
+//| label: pooling-slide-size
+//| echo: false
+poolWidth = 610
+poolHeight = 380
+```
+
+```{ojs}
+//| label: fig-pooling-slide
+//| echo: false
+//| fig-cap: "Country lines as the spreads of intercepts and slopes between countries change. Small countries move first."
+poolPanels()
+```
+
+```{ojs}
+//| label: pooling-slide-readout
+//| echo: false
+html`<p class="xsmall">Spreads: intercepts <strong>${fmtTau(poolTauA)}</strong>, slopes <strong>${fmtTau(poolTauB)}</strong>. The model's estimates: ${fmtTau(poolTauHat.ta)} and ${fmtTau(poolTauHat.tb)}.</p>`
+```
+:::
+
+::::
+
+:::
+
+{{< include ../apps/_pooling-engine.qmd >}}
+
+## Random slopes: interactions, pooled {#sec-random-slopes .smaller}
+
+::: notes
+Week 10: income times country is an interaction with a categorical moderator, one slope per country, each on its own.
+That is no pooling of slopes.
+Random slopes are the same idea with partial pooling: the country slopes come from a common normal distribution too.
+The facets on the previous slide already used this model.
+:::
+
+Week 10: `trust ~ income * country` gives every country **its own slope**, estimated on its own.
+That is **no pooling** of slopes.
+
+. . .
+
+$$
+\begin{aligned}
+\mu_i &= \alpha_{j[i]} + \beta_{j[i]} x_i && \text{intercept and slope per country} \\
+\beta_j &\sim \mathcal{N}(\bar\beta, \tau_\beta) && \text{slopes share a distribution too}
+\end{aligned}
+$$ {#eq-rs}
+
+. . .
+
+- In `brms`: `trust ~ income + (1 + income | country)`, **random intercepts and slopes**.
+- A random slope is an **interaction with the grouping variable, partially pooled**.
+- Average slope **`r slope_rs[2]`** (`r slope_rs[1]` to `r slope_rs[3]`), spread between countries $\tau_\beta \approx$ `r tau_rs_slope[2]`.
+
+## Five models, one table {#sec-ml-summary .smaller}
+
+::: notes
+The vocabulary bridge: the same model has different names in different literatures.
+When a paper uses a label, look for the equation.
+:::
+
+```{r}
+#| label: tbl-ml-summary
+#| tbl-cap: "Five ways to treat the grouping variable, their formulas in brms, where the course met them, and the posterior median slope of income. Random effects, multilevel and hierarchical models are three names for partial pooling."
+#| echo: false
+
+# Built in R so the formulas can carry a literal | inside <code>.
+tibble(
+  approach = c(
+    "Complete pooling",
+    "No pooling of intercepts (fixed effects)",
+    "No pooling of slopes",
+    "Random intercepts",
+    "Random intercepts and slopes"
+  ),
+  formula = c(
+    "trust ~ income",
+    "trust ~ income + country",
+    "trust ~ income * country",
+    "trust ~ income + (1 | country)",
+    "trust ~ income + (1 + income | country)"
+  ),
+  known = c("Week 8", "Week 9, dummies", "Week 10, interactions", "New", "New"),
+  slope = c(
+    slope_complete[2],
+    slope_fe[2],
+    NA,
+    slope_ri[2],
+    slope_rs[2]
+  )
+) |>
+  mutate(
+    formula = paste0("<code>", formula, "</code>"),
+    slope = if_else(is.na(slope), "one per country", sprintf("%.2f", slope))
+  ) |>
+  kable(
+    format = "html",
+    escape = FALSE,
+    col.names = c("Approach", "Formula", "Known from", "Slope of income")
+  ) |>
+  kable_styling(font_size = 16)
+```
+
+. . .
+
+::: {.callout-note}
+**When in doubt, find the equation, not the label.**
+"Fixed effects", "random effects", "multilevel" and "hierarchical" mean different things in different fields.
+:::
+
+## Which one, when? {#sec-when-which .smaller}
+
+::: notes
+Heuristics, not rules.
+Few groups with many observations each: group means are well estimated, fixed effects are simple and isolate the within association.
+Many groups with few observations each: partial pooling, because no-pooling estimates are noise.
+Country-level predictors: fixed effects cannot estimate them, partial pooling can.
+If you need the within association from a random-intercept model, add the country mean of x as a second predictor, then the slope of x is the within slope.
+Further reading: Stegmueller on how many countries a multilevel model needs.
+:::
+
+::: {.small}
+| Situation | Reasonable choice |
+|:--|:--|
+| **Few groups, many observations each**, interest in the within association | **Fixed effects**: group means are well estimated |
+| **Many groups, few observations each** | **Partial pooling**: small groups borrow strength |
+| Interest in **group-level predictors** (richer countries, electoral rules) | **Partial pooling**: fixed effects absorb them |
+| Groups barely differ ($\tau$ near zero) | **Complete pooling** loses little |
+
+: Rules of thumb for the treatment of a grouping variable. {#tbl-when-which}
+:::
+
+. . .
+
+- Random intercepts on raw $x$ blend within and between.
+  Adding the **country mean of $x$** as a predictor separates them.
+- Read on: @mcelreath2020rethinking-ch13, @gelman2020regression, and on the number of countries @stegmueller2013many.
+
+# Two frameworks, one judgement {#sec-frameworks}
+
+## Same judgement {#sec-same-judgement .smaller}
+
+::: notes
+Most of what they will read in the literature is frequentist.
+The good news: almost all of the reading habits they built transfer.
+Four questions, the same in both frameworks.
+:::
+
+Most published results are frequentist.
+The way you learned to read a result **carries over**:
+
+. . .
+
+1. **Sign:** does the association point the way the hypothesis says?
+2. **Magnitude:** how large is it, on the scale of the outcome?
+3. **Precision:** how wide is the interval?
+4. **Different from zero:** does the interval exclude zero?
+
+. . .
+
+::: {.callout-tip}
+**The judgement is the same, the formal statement is not.**
+:::
+
+## What the uncertainty is about {#sec-what-differs .smaller}
+
+::: notes
+Callback to week 6: the table of what is fixed and what is uncertain.
+Bayesian: the data are what we observed, the parameter is uncertain, so the statement is about the parameter.
+Frequentist: the parameter is fixed but unknown, the data are one of many samples we could have drawn, so the statement is about the procedure under repeated sampling.
+:::
+
+:::: {.columns}
+
+::: {.column width="50%"}
+**Bayesian**
+
+$$
+p(\theta \mid y)
+$$ {#eq-bayes-object}
+
+- The data are **fixed**: what we observed.
+- The parameter is **uncertain**.
+- "Given these data, the slope lies in this interval with 95 percent probability."
+:::
+
+::: {.column width="50%"}
+**Frequentist**
+
+$$
+p(y \mid \theta)
+$$ {#eq-freq-object}
+
+- The parameter is **fixed**, but unknown.
+- The data are one of many **possible samples**.
+- "Intervals built this way contain the true slope in 95 percent of repeated samples."
+:::
+
+::::
+
+. . .
+
+Week 6 already drew this line: what is fixed and what is uncertain.
+
+## Two tables, same data, same model {#sec-two-tables .smaller}
+
+::: notes
+Week 8: democracy and physical integrity, 179 countries.
+Bayesian fit from the week 8 cache, frequentist with lm, on the same data.
+Both 95 percent intervals here, because that is the classical convention.
+The numbers nearly coincide: much data, weakly informative priors.
+:::
+
+Week 8: electoral democracy and physical integrity rights, `r nrow(vdem)` countries.
+
+```{r}
+#| label: tbl-two-frameworks
+#| tbl-cap: "The week 8 regression of physical integrity on electoral democracy, estimated twice. Bayesian: posterior median, posterior standard deviation and 95 percent credible interval. Frequentist: least-squares estimate, standard error, 95 percent confidence interval and p-value."
+#| echo: false
+
+coefs_vdem |>
+  mutate(
+    interval = sprintf("[%.2f, %.2f]", conf.low, conf.high),
+    p.value = if_else(
+      is.na(p.value),
+      "",
+      format.pval(p.value, digits = 2, eps = 0.001)
+    )
+  ) |>
+  select(framework, term, estimate, spread, interval, p.value) |>
+  pivot_wider(
+    names_from = framework,
+    values_from = c(estimate, spread, interval, p.value),
+    names_vary = "slowest"
+  ) |>
+  select(-p.value_Bayesian) |>
+  kable(
+    digits = 2,
+    col.names = c(
+      "",
+      "Median",
+      "Posterior SD",
+      "95% CrI",
+      "Estimate",
+      "SE",
+      "95% CI",
+      "p"
+    )
+  ) |>
+  add_header_above(c(" " = 1, "Bayesian" = 3, "Frequentist" = 4)) |>
+  kable_styling(font_size = 16)
+```
+
+. . .
+
+::: {.xsmall}
+| Step | Bayesian | Frequentist |
+|:--|:--|:--|
+| **Sign** | Median `r round(slope_vdem_bayes$estimate, 2)`, positive | Estimate `r round(slope_vdem_ols$estimate, 2)`, positive |
+| **Magnitude** | 10 points more democracy, about `r round(10 * slope_vdem_bayes$estimate, 1)` points more integrity | about `r round(10 * slope_vdem_ols$estimate, 1)` points more integrity |
+| **Precision** | Posterior SD `r round(slope_vdem_bayes$spread, 2)` | SE `r round(slope_vdem_ols$spread, 2)` |
+| **Different from zero** | 95% CrI excludes zero, $P(\beta > 0) \approx$ `r round(p_pos_vdem, 3)` | 95% CI excludes zero, $p < 0.001$ |
+
+: The four reading steps applied to the slope of democracy, once per framework. {#tbl-four-steps}
+:::
+
+**Same numbers, different sentences**: a probability about the slope against a property of a procedure.
+
+## The coefficient plot {#sec-coef-plot .smaller}
+
+::: notes
+The visual habit: a point, an interval, a dashed line at zero.
+Read it the same way in both frameworks: sign, size, width, does it cross zero.
+The intercept is on its own scale, so each coefficient gets its own panel.
+:::
+
+```{r}
+#| label: fig-coef-two-frameworks
+#| fig-cap: "Coefficient plot of the week 8 model in both frameworks: point estimates with 90 (thickest), 95 and 99 percent (thinnest) intervals. The dashed line marks zero. All intervals for democracy lie far from zero, and the two frameworks agree closely."
+#| fig-height: 3
+#| fig-width: 9
+#| dpi: 500
+#| echo: false
+
+coef_levels |>
+  mutate(term = fct_relevel(term, "democracy")) |>
+  ggplot(aes(y = framework, colour = framework)) +
+  geom_vline(xintercept = 0, linetype = "dashed", colour = "grey50") +
+  geom_linerange(aes(xmin = low, xmax = high, linewidth = level)) +
+  geom_point(
+    data = coefs_vdem |> mutate(term = fct_relevel(term, "democracy")),
+    aes(x = estimate),
+    size = 3
+  ) +
+  facet_wrap(~term, scales = "free_x") +
+  scale_colour_manual(values = c(col_1, col_2), guide = "none") +
+  scale_linewidth_manual(values = c("90%" = 3, "95%" = 1.6, "99%" = 0.6)) +
+  expand_limits(x = 0) +
+  theme_classic() +
+  theme(legend.position = "bottom") +
+  labs(
+    x = "Estimate with 90, 95 and 99 percent intervals",
+    y = NULL,
+    linewidth = "Interval"
+  )
+```
+
+. . .
+
+- The four steps, read off the plot: **sign** is the side of the dashed line, **magnitude** the position of the point, **precision** the length of the bars, and **different from zero** whether a bar crosses the dashed line, and at which level.
+
+## Lines and bands {#sec-lines-bands .smaller}
+
+::: notes
+The geometric intuition, one last time.
+The band is where the expected line could be.
+Top row: no horizontal line fits inside the band, so zero is outside the slope interval.
+Bottom row: only the 21 countries of the Middle East and North Africa, far less information, wide band, a horizontal line fits, so zero is inside the interval.
+Same picture in both frameworks.
+:::
+
+```{r}
+#| label: fig-bands
+#| fig-cap: "Expected physical integrity by democracy, with 95 percent bands for the expected line: Bayesian (left, posterior) and frequentist (right, confidence). Top: all countries, where no horizontal line fits inside the band. Bottom: the 21 countries of the Middle East and North Africa, where one does, and the slope interval includes zero."
+#| fig-height: 4.4
+#| fig-width: 9
+#| dpi: 500
+#| echo: false
+
+band_bayes <- function(fit, data, label) {
+  grid <- tibble(
+    democracy = seq(min(data$democracy), max(data$democracy), length.out = 50)
+  )
+  epred <- posterior_epred(fit, newdata = grid)
+  grid |>
+    mutate(
+      fit = apply(epred, 2, median),
+      lwr = apply(epred, 2, quantile, 0.025),
+      upr = apply(epred, 2, quantile, 0.975),
+      framework = "Bayesian",
+      sample = label
+    )
+}
+
+band_ols <- function(fit, data, label) {
+  grid <- tibble(
+    democracy = seq(min(data$democracy), max(data$democracy), length.out = 50)
+  )
+  bind_cols(
+    grid,
+    as_tibble(predict(
+      fit,
+      newdata = grid,
+      interval = "confidence",
+      level = 0.95
+    ))
+  ) |>
+    mutate(framework = "Frequentist", sample = label)
+}
+
+lab_all <- paste0("All ", nrow(vdem), " countries")
+lab_mena <- paste0("MENA, ", nrow(mena), " countries")
+
+bands <- bind_rows(
+  band_bayes(fit_vdem, vdem, lab_all),
+  band_ols(ols_vdem, vdem, lab_all),
+  band_bayes(fit_mena, mena, lab_mena),
+  band_ols(ols_mena, mena, lab_mena)
+) |>
+  mutate(sample = factor(sample, levels = c(lab_all, lab_mena)))
+
+points <- bind_rows(
+  crossing(vdem, framework = c("Bayesian", "Frequentist")) |>
+    mutate(sample = lab_all),
+  crossing(mena, framework = c("Bayesian", "Frequentist")) |>
+    mutate(sample = lab_mena)
+) |>
+  mutate(sample = factor(sample, levels = c(lab_all, lab_mena)))
+
+ggplot(bands, aes(x = democracy)) +
+  geom_point(
+    data = points,
+    aes(y = integrity),
+    alpha = 0.3,
+    size = 0.8,
+    colour = "grey40"
+  ) +
+  geom_ribbon(aes(ymin = lwr, ymax = upr, fill = framework), alpha = 0.35) +
+  geom_line(aes(y = fit, colour = framework), linewidth = 1) +
+  facet_grid(sample ~ framework, scales = "free") +
+  scale_colour_manual(values = c(col_1, col_2)) +
+  scale_fill_manual(values = c(col_1, col_2)) +
+  theme_classic() +
+  theme(legend.position = "none") +
+  labs(
+    x = "Electoral democracy (0 to 100)",
+    y = "Physical integrity (0 to 100)"
+  )
+```
+
+The four steps, drawn: **sign** is the direction of the line, **magnitude** its steepness, **precision** the width of the band, and **different from zero** whether a horizontal line fits inside the band.
+**A horizontal line fits inside the band exactly when zero lies inside the slope interval.**
+With `r nrow(mena)` countries the frameworks also part ways: slope `r round(slope_mena_bayes$estimate, 2)` against `r round(slope_mena_ols$estimate, 2)`, because with little data the prior matters.
+
+## Reading frequentist results Bayesianly {#sec-bayesian-misreading .smaller}
+
+::: notes
+The honest observation: most researchers read frequentist output as if it were Bayesian.
+Hoekstra and colleagues: most researchers and students endorse false statements about confidence intervals.
+With much data and weak priors the numbers are close, so the misreading rarely changes a conclusion.
+The sentence is still a different one, and in a thesis it should be right.
+:::
+
+Common readings of frequentist output that are **Bayesian statements**:
+
+- "There is a 95 percent chance that the true value lies in this confidence interval."
+- "p = 0.03, so the null hypothesis has a 3 percent chance of being true."
+
+. . .
+
+Most researchers read confidence intervals this way [@hoekstra2014robust].
+
+. . .
+
+::: {.callout-note}
+**Why it rarely hurts in practice, and why it is still wrong.**
+With much data and weakly informative priors the numbers nearly coincide, as in @tbl-two-frameworks.
+But a confidence interval is a statement about the estimator (the "procedure"), and only a posterior is a statement about the estimated parameter.
+:::
+
+## What translates, what does not {#sec-translation .smaller}
+
+::: notes
+The cheat sheet for reading the literature.
+Left column: use your habits as they are.
+Right column: say the frequentist sentence when you report frequentist results.
+:::
+
+::: {.small}
+| Translates | Does not translate |
+|:--|:--|
+| The **sign** of a coefficient | A confidence interval is **not** a credible interval |
+| Its **magnitude** on the outcome scale | A standard error is **not** a posterior standard deviation |
+| The **width** of the interval as precision | A p-value is **not** the probability that a null hypothesis is true |
+| Whether the interval **excludes zero** | Stars cut a continuous quantity into bins and throw information away |
+
+: Reading habits from this course that carry over to frequentist results, and statements that do not. {#tbl-translation}
+:::
+
+. . .
+
+::: {.callout-tip}
+**Not advocacy, literacy.**
+You can now read both, and say precisely what each one claims.
+:::
+
+# The exam {#sec-exam}
+
+## The task {#sec-exam-task .smaller}
+
+::: notes
+Everything here is in the brief, the PDF in the exam repository.
+The point today is orientation: they should open the brief tonight and read all of it.
+Not a word about how to model H2 beyond what the brief says.
+:::
+
+Did MEPs who campaigned on the environment in 2019 **vote more pro-environmentally** once elected, and does that **differ between party groups**?
+
+. . .
+
+- **H1:** campaign attention to the environment and pro-environmental voting go together.
+- **H2:** that association differs between the party groups.
+- Data: `MEPs.dta`, codebook in the brief.
+
+. . .
+
+- A short research report through **all eight steps**: Data and Methods, Results, Discussion, Conclusion.
+- At most **6,000 words**, appendices and references not counted.
+- No raw code, warnings or unformatted output in the PDF.
+
+## Logistics {#sec-exam-logistics .smaller}
+
+::: notes
+The start link is on the schedule page.
+The Owner field is the most common mistake: it must show qmir-2026-fall.
+Open applied homeworks: a commit marked final submission before the exam starts.
+:::
+
+- **Window:** opens today, **9 December, 15:30**, closes **23 December, 23:59**.
+  The last push before the deadline is the submission, late ones are not accepted.
+- **Repository:** private, `exam-<username>`, created from the template **inside the course organisation**.
+  The link is on the schedule.
+- **Files:** `firstname_lastname_exam.qmd` and the rendered `firstname_lastname_exam.pdf`, at the root.
+- **Statutory declaration**, signed, on the last page of the PDF.
+  Without it the PDF cannot be graded.
+
+. . .
+
+::: {.callout-important}
+**Mark any open applied homework as finished before the exam starts.**
+A commit message that says `final submission` is enough.
+:::
+
+## How it is graded {#sec-exam-grading .smaller}
+
+::: notes
+The four dimensions are in the syllabus, the criteria in the brief.
+Three of four are read from the PDF alone.
+Point at the biggest items: priors justified and formally stated, hypotheses evaluated with Bayesian inference, renders from a clean clone.
+:::
+
+::: {.xsmall}
+| Dimension | Points | Read from | Largest criteria |
+|:--|--:|:--|:--|
+| Argumentation | 30 | PDF | Priors justified and formally stated (8), likelihood and model justified (7), each hypothesis mapped to a model quantity (6) |
+| Interpretation | 30 | PDF | Hypotheses evaluated with Bayesian inference (9), honest conclusions and limits (6), convergence reported (5) |
+| Formalities | 15 | PDF | Self-sufficient captions (5), consistent formatting (3), readable prose (3) |
+| Code and repository | 25 | Whole repository | Renders from a clean clone (8), all eight steps visible (4), informative commits with AI use marked (4) |
+| **Total** | **100** | | |
+
+: The four grading dimensions of the exam with their largest criteria. The full criterion-by-criterion scheme is in the brief. {#tbl-exam-grading-week12}
+:::
+
+## Where points are easy to lose {#sec-exam-details .smaller}
+
+::: notes
+Each of these has cost points before.
+The clean-clone test: clone the repository into a new folder and render.
+If it fails there, it fails for me.
+:::
+
+- **The argument lives in the PDF.**
+  A justification only in a code comment does not count.
+- **Map each hypothesis to a quantity** the model estimates: a slope, a difference, a probability.
+- **All eight steps are visible** in the repository, the prior predictive check and diagnostics too, for example in an appendix.
+- **Captions are self-sufficient:** figure plus caption alone say what is shown and why it matters.
+- **The PDF renders from a clean clone.**
+  Eight points, test it early, not on the 23rd.
+
+## AI use: say so in the commit message {#sec-exam-ai .smaller}
+
+::: notes
+The rule from the syllabus, nothing new.
+One commit is fine, there is no need to split own work and AI-assisted work.
+No chat transcripts.
+Proportionate: a drafted section is worth a sentence, a spell check four words.
+:::
+
+**When a commit contains work an AI helped with, say so in the commit message.**
+That is the whole rule.
+
+. . .
+
+```
+Tighten the interpretation of the interaction term
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+```
+
+```
+Rewrite the prior justification
+
+Wording tidied up with AI. The choice of prior and the argument for it are mine.
+```
+
+`Fix the join, AI helped debug it`
+
+. . .
+
+- One commit is fine, no transcripts.
+- Be proportionate: a drafted section is worth a sentence, a spell check four words.
+
+## Working on it {#sec-exam-tips .smaller}
+
+::: notes
+Two weeks, including the start of the holidays.
+A little every day beats a marathon on the 22nd.
+Divide and conquer: one step, one hypothesis, one commit.
+:::
+
+- **Divide and conquer:** one step at a time, one hypothesis at a time, and commit after each.
+- **Work routinely:** a little every day across the two weeks beats one long night.
+- **Comment your code** where the why is not obvious.
+- **Informative commit messages:** what changed and why, so the history tells the story of the analysis.
+- **Render early and often**, and from a clean clone before the deadline.
+
+# Thank you {#sec-thanks}
+
+## Thank you {#sec-thank-you}
+
+::: notes
+Thank them for the term.
+Questions about the exam: now, or through the usual channels during the window.
+:::
+
+- Thank you for twelve weeks of work, questions and patience.
+- Good luck with the exam, and with everything you build on this course.
+
+. . .
+
+**Beware of your priors and keep them wide enough to learn!**
+
+## References {#sec-references .smaller .scrollable}
+
+<!-- .scrollable: a reference list, the one slide type allowed to scroll (slides.md). -->
+
+::: {#refs}
+:::

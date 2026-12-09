@@ -1,0 +1,222 @@
+<!--
+Engine of the pooling dashboard: simulated data, an exact Gaussian mixed model with random
+intercepts and random slopes for given spreads, and the panel helper.
+Included by apps/pooling.qmd (the page) and slides/week12.qmd (the slide), next to
+_pooling-controls.qmd, which defines the inputs read here. Each host defines its own
+poolWidth and poolHeight and its own figure cell.
+The data follow the recipe of the week 12 deck (data/week12-trust.csv) but are drawn here,
+so the numbers differ slightly from the brms fits on the slides.
+Simplifications against brms: sigma is fixed at the fixed-effects residual SD, the random
+intercepts and slopes are uncorrelated, and the spreads are point estimates, not posteriors.
+-->
+
+```{ojs}
+//| label: pool-data
+//| echo: false
+// Seeded generator (mulberry32), so the data are the same on every load.
+function poolRng(seed) {
+  return function () {
+    seed |= 0
+    seed = (seed + 0x6d2b79f5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+// Ten member states, ordered by sample size, with their mean income (standardised).
+poolCountries = [
+  { country: "Germany", n: 90, m: 1.1 },
+  { country: "France", n: 80, m: 0.6 },
+  { country: "Italy", n: 70, m: -0.1 },
+  { country: "Poland", n: 60, m: -1.1 },
+  { country: "Spain", n: 50, m: -0.2 },
+  { country: "Sweden", n: 30, m: 1.3 },
+  { country: "Hungary", n: 20, m: -1.3 },
+  { country: "Austria", n: 15, m: 1.5 },
+  { country: "Estonia", n: 8, m: -0.6 },
+  { country: "Malta", n: 5, m: 0.2 }
+]
+
+// One respondent per row: trust = 5.6 - 1.2 m + u + (0.6 + v)(income - m) + noise.
+poolData = {
+  const rng = poolRng(2026)
+  const normal = () => {
+    const u1 = rng() || 1e-12
+    const u2 = rng()
+    return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2)
+  }
+  const rows = []
+  poolCountries.forEach((c, k) => {
+    const u = 0.4 * normal()
+    const v = 0.2 * normal()
+    for (let i = 0; i < c.n; i++) {
+      const income = c.m + 0.6 * normal()
+      const trust = 5.6 - 1.2 * c.m + u + (0.6 + v) * (income - c.m) + 1.1 * normal()
+      rows.push({ country: c.country, label: `${c.country} (n = ${c.n})`, k, income, trust })
+    }
+  })
+  return rows
+}
+```
+
+```{ojs}
+//| label: pool-estimates
+//| echo: false
+// Sufficient statistics per country, and its own least-squares line (no pooling).
+poolGroups = poolCountries.map((c, k) => {
+  const rows = poolData.filter((d) => d.k === k)
+  const n = rows.length
+  const sx = d3.sum(rows, (d) => d.income)
+  const sxx = d3.sum(rows, (d) => d.income ** 2)
+  const sy = d3.sum(rows, (d) => d.trust)
+  const sxy = d3.sum(rows, (d) => d.income * d.trust)
+  const syy = d3.sum(rows, (d) => d.trust ** 2)
+  const b = (sxy - (sx * sy) / n) / (sxx - (sx * sx) / n)
+  return {
+    ...c, k, label: rows[0].label, n, sx, sxx, sy, sxy, syy,
+    b, a: sy / n - (b * sx) / n,
+    lo: d3.min(rows, (d) => d.income), hi: d3.max(rows, (d) => d.income)
+  }
+})
+
+// Residual variance of the fixed-effects model (one intercept per country, one common slope).
+poolSigma2 = {
+  const w = poolGroups.map((g) => ({
+    xx: g.sxx - (g.sx * g.sx) / g.n,
+    xy: g.sxy - (g.sx * g.sy) / g.n,
+    yy: g.syy - (g.sy * g.sy) / g.n
+  }))
+  const bw = d3.sum(w, (d) => d.xy) / d3.sum(w, (d) => d.xx)
+  const ssr = d3.sum(w, (d) => d.yy) - bw * bw * d3.sum(w, (d) => d.xx)
+  return ssr / (poolData.length - poolGroups.length - 1)
+}
+
+// Complete pooling: one least-squares line through every respondent.
+poolComplete = {
+  const n = d3.sum(poolGroups, (g) => g.n)
+  const sx = d3.sum(poolGroups, (g) => g.sx)
+  const sxx = d3.sum(poolGroups, (g) => g.sxx)
+  const sy = d3.sum(poolGroups, (g) => g.sy)
+  const sxy = d3.sum(poolGroups, (g) => g.sxy)
+  const b = (sxy - (sx * sy) / n) / (sxx - (sx * sx) / n)
+  return { a: sy / n - (b * sx) / n, b }
+}
+
+// 2 x 2 matrix helpers, a matrix stored as [m11, m12, m21, m22].
+mat = ({
+  add: (A, B) => A.map((v, i) => v + B[i]),
+  sub: (A, B) => A.map((v, i) => v - B[i]),
+  scale: (A, s) => A.map((v) => v * s),
+  mul: (A, B) => [
+    A[0] * B[0] + A[1] * B[2], A[0] * B[1] + A[1] * B[3],
+    A[2] * B[0] + A[3] * B[2], A[2] * B[1] + A[3] * B[3]
+  ],
+  vec: (A, v) => [A[0] * v[0] + A[1] * v[1], A[2] * v[0] + A[3] * v[1]],
+  det: (A) => A[0] * A[3] - A[1] * A[2],
+  inv: (A) => {
+    const d = A[0] * A[3] - A[1] * A[2]
+    return [A[3] / d, -A[1] / d, -A[2] / d, A[0] / d]
+  }
+})
+
+// The mixed model for given spreads of intercepts (ta) and slopes (tb), sigma fixed.
+// V_j = sigma^2 I + Z_j D Z_j', inverted through M_j = sigma^2 D^-1 + Z_j'Z_j (2 x 2).
+// Returns the population line (GLS), each country's line, and the log marginal likelihood.
+poolFit = (ta, tb) => {
+  const s2 = poolSigma2
+  const Dinv = [s2 / ta ** 2, 0, 0, s2 / tb ** 2]
+  const parts = poolGroups.map((g) => {
+    const S = [g.n, g.sx, g.sx, g.sxx]
+    const zy = [g.sy, g.sxy]
+    const Mi = mat.inv(mat.add(S, Dinv))
+    const SMi = mat.mul(S, Mi)
+    const A = mat.scale(mat.sub(S, mat.mul(SMi, S)), 1 / s2)
+    const c = mat.vec(SMi, zy).map((v, i) => (zy[i] - v) / s2)
+    return { g, S, zy, Mi, A, c }
+  })
+  const A = parts.reduce((acc, p) => mat.add(acc, p.A), [0, 0, 0, 0])
+  const c = parts.reduce((acc, p) => [acc[0] + p.c[0], acc[1] + p.c[1]], [0, 0])
+  const beta = mat.vec(mat.inv(A), c)
+  let ll = 0
+  const lines = parts.map((p) => {
+    const Sb = mat.vec(p.S, beta)
+    const r = [p.zy[0] - Sb[0], p.zy[1] - Sb[1]]
+    const Mir = mat.vec(p.Mi, r)
+    const SMir = mat.vec(p.S, Mir)
+    const u = [r[0] - SMir[0], r[1] - SMir[1]]
+    const b = [(ta ** 2 * u[0]) / s2, (tb ** 2 * u[1]) / s2]
+    const ee = p.g.syy - 2 * (beta[0] * p.zy[0] + beta[1] * p.zy[1]) + (beta[0] * Sb[0] + beta[1] * Sb[1])
+    const logdet = p.g.n * Math.log(s2) + Math.log(mat.det(mat.add([1, 0, 0, 1], mat.scale(mat.mul([ta ** 2, 0, 0, tb ** 2], p.S), 1 / s2))))
+    ll += -0.5 * logdet - (0.5 * (ee - (r[0] * Mir[0] + r[1] * Mir[1]))) / s2
+    return { ...p.g, a: beta[0] + b[0], slope: beta[1] + b[1] }
+  })
+  return { beta, lines, ll }
+}
+
+// The model's own estimates of the two spreads: the pair under which the data are most
+// likely, on a 60 x 60 grid of log spreads between 0.001 and 10.
+poolTauHat = {
+  let best = { ta: 1, tb: 1, ll: -Infinity }
+  const grid = d3.range(60).map((i) => Math.exp(Math.log(0.001) + (i / 59) * (Math.log(10) - Math.log(0.001))))
+  for (const ta of grid) {
+    for (const tb of grid) {
+      const { ll } = poolFit(ta, tb)
+      if (ll > best.ll) best = { ta, tb, ll }
+    }
+  }
+  return best
+}
+```
+
+```{ojs}
+//| label: pool-helpers
+//| echo: false
+// The three kinds of line, with the colours their checkbox labels carry.
+poolLineKinds = ({
+  partial: "Partial pooling (blue)",
+  nopool: "No pooling (orange)",
+  complete: "Complete pooling (grey, dashed)"
+})
+
+// Ten small panels in two rows of five: the data, and up to three lines per country.
+poolPanels = () => {
+  const fit = poolFit(poolTauA, poolTauB)
+  const pos = (k) => ({ col: k % 5, row: Math.floor(k / 5) })
+  const seg = (g, a, b) => ({ ...pos(g.k), x1: g.lo, x2: g.hi, y1: a + b * g.lo, y2: a + b * g.hi })
+  const partial = fit.lines.map((g) => seg(g, g.a, g.slope))
+  const nopool = poolGroups.map((g) => seg(g, g.a, g.b))
+  const complete = poolGroups.map((g) => seg(g, poolComplete.a, poolComplete.b))
+  const labels = poolGroups.map((g) => ({ ...pos(g.k), label: g.label }))
+  const points = poolData.map((d) => ({ ...d, ...pos(d.k) }))
+  const link = (data, options) => Plot.link(data, { x1: "x1", x2: "x2", y1: "y1", y2: "y2", fx: "col", fy: "row", ...options })
+  const marks = [
+    Plot.frame({ stroke: "#ddd" }),
+    Plot.dot(points, { x: "income", y: "trust", fx: "col", fy: "row", r: 1.5, fill: "#888", fillOpacity: 0.35 }),
+    Plot.text(labels, { text: "label", fx: "col", fy: "row", frameAnchor: "top-left", dx: 4, dy: 4, fontWeight: "bold" })
+  ]
+  if (poolShow.includes(poolLineKinds.complete)) {
+    marks.push(link(complete, { stroke: "#888", strokeDasharray: "4 3", strokeWidth: 1.5 }))
+  }
+  if (poolShow.includes(poolLineKinds.nopool)) {
+    marks.push(link(nopool, { stroke: "#E07B39", strokeWidth: 1.5 }))
+  }
+  if (poolShow.includes(poolLineKinds.partial)) {
+    marks.push(link(partial, { stroke: "steelblue", strokeWidth: 3 }))
+  }
+  return Plot.plot({
+    width: poolWidth,
+    height: poolHeight,
+    style: { fontSize: "11px" },
+    marginLeft: 40,
+    marginBottom: 36,
+    fx: { axis: null, padding: 0.06 },
+    fy: { axis: null, padding: 0.08 },
+    x: { label: "Income (standardised)", labelAnchor: "center", labelArrow: "none", ticks: 3 },
+    y: { label: "Trust in the EU", domain: [0, 10], grid: true, labelArrow: "none", ticks: 3 },
+    marks
+  })
+}
+
+fmtTau = (x) => (x < 0.01 ? x.toExponential(0) : x.toFixed(2))
+```
